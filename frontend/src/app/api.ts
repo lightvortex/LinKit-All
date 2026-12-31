@@ -48,6 +48,10 @@ export class Api {
   filterGhost(threshold: number): Promise<{ count: number }> {
     return this.post('/jobs/trust/filter-ghost', { threshold });
   }
+  /** Wipe every job and its per-job rows and files; settings, answers, vault and email stay. */
+  deleteAllJobs(): Promise<{ jobs: number }> {
+    return this.delete('/jobs/all');
+  }
   /** POST a JSON body and get the response as a file (the body may hold a passphrase: never a URL). */
   async postForBlob(path: string, body: unknown): Promise<Blob> {
     const res = await apiFetch(`/api${path}`, {

@@ -238,7 +238,20 @@ export class Changed {
               }
               <button type="button" class="btn" [disabled]="busy()" (click)="backupNow()">{{ 'settings.adv.backupNow' | t }}</button>
               @if (backupError(); as e) { <p class="text-sm text-rose-700 dark:text-rose-400" role="alert" dir="auto">{{ e }}</p> }
-              <p class="hint">{{ 'settings.adv.backupRestore' | t }} <code dir="ltr">linkit restore &lt;file&gt;</code></p>
+                  <p class="hint">{{ 'settings.adv.backupRestore' | t }} <code dir="ltr">linkit restore &lt;file&gt;</code></p>
+            </div>
+          </div>
+        </details>
+
+        <details class="card">
+          <summary [class]="summary">{{ 'settings.adv.deleteJobsTitle' | t }}</summary>
+          <div class="mt-4 space-y-4">
+            <p class="text-sm text-slate-600 dark:text-slate-400">{{ 'settings.adv.deleteJobsIntro' | t }}</p>
+            <div class="space-y-2" aria-live="polite">
+              <button type="button" class="btn btn-danger" [disabled]="busy()" (click)="deleteJobs()">{{ 'settings.adv.deleteJobs' | t }}</button>
+              @if (result(); as r) {
+                <p class="text-sm" [class]="r.ok ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'" dir="auto">{{ r.text }}</p>
+              }
             </div>
           </div>
         </details>
@@ -339,6 +352,21 @@ export class AdvancedSection implements OnInit {
     try {
       const r = await this.api.filterGhost(n);
       this.result.set({ ok: true, text: this.i18n.plural('settings.adv.staleDone', r.count) });
+    } catch (e) {
+      this.result.set({ ok: false, text: (e as Error).message });
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /** Wipe every job and its per-job files, after a confirmation; settings, answers and email stay. */
+  protected async deleteJobs(): Promise<void> {
+    if (!confirm(this.i18n.t('settings.adv.deleteJobsConfirm'))) return;
+    this.busy.set(true);
+    this.result.set(null);
+    try {
+      const r = await this.api.deleteAllJobs();
+      this.result.set({ ok: true, text: this.i18n.plural('settings.adv.deleteJobsDone', r.jobs) });
     } catch (e) {
       this.result.set({ ok: false, text: (e as Error).message });
     } finally {

@@ -1266,6 +1266,16 @@ export const ar: Record<string, string> = {
   'settings.adv.staleDone.few': 'استُبعدت {n} إعلانات قديمة',
   'settings.adv.staleDone.many': 'استُبعد {n} إعلانًا قديمًا',
   'settings.adv.staleDone.other': 'استُبعد {n} إعلان قديم',
+  'settings.adv.deleteJobsTitle': 'حذف كل الوظائف',
+  'settings.adv.deleteJobsIntro': 'يمسح كل الوظائف المخزّنة وسجل أحداثها والإجراءات المعلّقة وسير الذاتية المعدّلة وملفات كل وظيفة. يبقى ملفك الشخصي وإجاباتك والخزنة والبريد ونقاط حفظ المصادر وسجلات التشغيل، فيجد التشغيل الجديد الوظائف مرة أخرى.',
+  'settings.adv.deleteJobs': 'حذف كل الوظائف',
+  'settings.adv.deleteJobsConfirm': 'هل تريد حذف كل الوظائف المخزّنة وملفات كل وظيفة؟ تبقى الإعدادات والإجابات والخزنة والبريد؛ ويجد التشغيل الجديد الوظائف مرة أخرى.',
+  'settings.adv.deleteJobsDone.zero': 'لم تكن هناك وظائف مخزّنة',
+  'settings.adv.deleteJobsDone.one': 'حُذفت وظيفة واحدة',
+  'settings.adv.deleteJobsDone.two': 'حُذفت وظيفتان',
+  'settings.adv.deleteJobsDone.few': 'حُذفت {n} وظائف',
+  'settings.adv.deleteJobsDone.many': 'حُذف {n} وظيفة',
+  'settings.adv.deleteJobsDone.other': 'حُذفت {n} وظيفة',
 
   // Home, Needs you, Activity (ux-plan 7, 8.1)
   'shell.nav.home': 'الرئيسية',

@@ -20,7 +20,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from loguru import logger
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from rapidfuzz import fuzz
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, selectinload, sessionmaker
 
 from linkit_all.api.events import REVOKED, EventBus
@@ -50,9 +50,11 @@ from linkit_all.core.models import (
     ActionKind,
     ActionStatus,
     AnswerEntry,
+    Gig,
     Job,
     JobEvent,
     JobKind,
+    JobSighting,
     JobState,
     Outcome,
     Profile,
@@ -976,6 +978,24 @@ def jobs_csv(
     name = "linkit-gigs.csv" if kind == JobKind.gig else "linkit-jobs.csv"
     with _db(request)() as s:
         return _attachment(export_jobs_csv(s, kind, tier, source, q, score), "text/csv", name)
+
+
+@router.delete("/jobs/all")
+def delete_all_jobs(request: Request) -> dict[str, int]:
+    """Wipe every job, its event trail, parked action, tailored CVs and per-job files. Settings,
+    profile, answer bank, vault, email, run records and source checkpoints stay: a new run finds
+    the jobs again."""
+    with _db(request)() as s:
+        ids = list(s.scalars(select(Job.id)))
+        if ids:
+            for model in (JobEvent, JobSighting, ActionItem, TailoredCV, Gig):
+                s.execute(delete(model).where(model.job_id.in_(ids)))
+            s.execute(delete(Job).where(Job.id.in_(ids)))
+            s.commit()
+    for jid in ids:  # the per-job folders outside the database
+        for sub in ("tailored", "applications"):
+            shutil.rmtree(_settings(request).data_dir / sub / f"job_{jid}", ignore_errors=True)
+    return {"jobs": len(ids)}
 
 
 def _tailoring(cv: TailoredCV | None) -> dict[str, Any] | None:

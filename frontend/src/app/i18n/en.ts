@@ -1196,6 +1196,16 @@ export const en: Record<string, string> = {
   'settings.adv.staleConfirm': "Filter out all stored jobs with a stale-posting score of {n} or more? Jobs already scored will be skipped and can't be restored automatically.",
   'settings.adv.staleDone.one': '{n} stale posting filtered out',
   'settings.adv.staleDone.other': '{n} stale postings filtered out',
+  'settings.adv.deleteJobsTitle': 'Delete all jobs',
+  'settings.adv.deleteJobsIntro': 'Wipes every stored job, its event trail, parked action, tailored CVs and per-job files. Your profile, answers, vault, email, source checkpoints and run records stay, so a new run finds the jobs again.',
+  'settings.adv.deleteJobs': 'Delete all jobs',
+  'settings.adv.deleteJobsConfirm': 'Delete all stored jobs and their per-job files? Settings, answers, vault and email are kept; a new run finds the jobs again.',
+  'settings.adv.deleteJobsDone.zero': 'No jobs were stored',
+  'settings.adv.deleteJobsDone.one': '{n} job deleted',
+  'settings.adv.deleteJobsDone.two': '{n} jobs deleted',
+  'settings.adv.deleteJobsDone.few': '{n} jobs deleted',
+  'settings.adv.deleteJobsDone.many': '{n} jobs deleted',
+  'settings.adv.deleteJobsDone.other': '{n} jobs deleted',
 
   // Home, Needs you, Activity (ux-plan 7, 8.1)
   'shell.nav.home': 'Home',
