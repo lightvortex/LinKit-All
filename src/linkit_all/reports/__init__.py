@@ -14,7 +14,16 @@ import pymupdf
 from sqlalchemy import ColumnElement, Select, func, select
 from sqlalchemy.orm import InstrumentedAttribute, Session, selectinload
 
-from linkit_all.core.models import Job, JobEvent, JobKind, JobState, Outcome, Run, utcnow
+from linkit_all.core.models import (
+    Job,
+    JobEvent,
+    JobKind,
+    JobState,
+    Outcome,
+    Run,
+    Tier,
+    utcnow,
+)  # fmt: skip
 from linkit_all.matching.trash import visible
 
 # Job states at or past each funnel step.
@@ -218,6 +227,34 @@ def _safe(v: Any) -> Any:
 def export_csv(
     s: Session, run_id: int | None = None, since: date | None = None, kind: JobKind = JobKind.job
 ) -> str:
+    conds = [Job.state.in_(TO_APPLY | {JobState.skipped}), *_conds(run_id, since, kind)]
+    return _jobs_csv(s, conds, kind)
+
+
+def export_jobs_csv(
+    s: Session,
+    kind: JobKind = JobKind.job,
+    tier: Tier | None = None,
+    source: str | None = None,
+    q: str | None = None,
+    score: int | None = None,
+) -> str:
+    """Every job that passed the filters or was AI-scored (ranked or later), optionally narrowed
+    by the Jobs page filters (tier, source, a search, a minimum score)."""
+    conds = [Job.kind == kind, Job.state.in_(RANKED)]
+    if tier is not None:
+        conds.append(Job.tier == tier)
+    if source:
+        conds.append(Job.source == source)
+    if q:
+        like = f"%{q}%"
+        conds.append(Job.title.ilike(like) | Job.company.ilike(like) | Job.location.ilike(like))
+    if score is not None:  # NULL scores fall out of a comparison on their own
+        conds.append(Job.score >= score)
+    return _jobs_csv(s, conds, kind)
+
+
+def _jobs_csv(s: Session, conds: list[ColumnElement[bool]], kind: JobKind) -> str:
     last = (
         select(func.max(JobEvent.at))
         .where(JobEvent.job_id == Job.id)
@@ -230,11 +267,7 @@ def export_csv(
         .correlate(Job)
         .scalar_subquery()
     )
-    q = (
-        select(Job, applied_at, last)
-        .where(Job.state.in_(TO_APPLY | {JobState.skipped}), *_conds(run_id, since, kind))
-        .order_by(Job.id)
-    )
+    q = select(Job, applied_at, last).where(*conds).order_by(Job.id)
     gigs = kind == JobKind.gig
     if gigs:
         q = q.options(selectinload(Job.gig))

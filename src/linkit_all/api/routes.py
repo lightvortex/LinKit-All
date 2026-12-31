@@ -105,7 +105,7 @@ from linkit_all.core.tools import soffice_path, tectonic_path
 from linkit_all.matching.reasons import FilterEvent, job_reason
 from linkit_all.matching.trash import UNKNOWN, not_trash, visible
 from linkit_all.pipeline import STAGES, PipelineError, ai_settings, check_sources
-from linkit_all.reports import build_report, export_csv, export_pdf
+from linkit_all.reports import build_report, export_csv, export_jobs_csv, export_pdf
 from linkit_all.sources import registry
 from linkit_all.sources.ats_detector import detect
 from linkit_all.sources.base import OPT_IN_KINDS, JobStub, Source
@@ -935,6 +935,7 @@ def list_jobs(
     tier: Tier | None = None,
     source: str | None = None,
     q: str | None = None,
+    score: int | None = Query(None, ge=1, le=10),  # the minimum AI score ("score at least")
     applied: bool = False,  # quick jump: applied jobs too (the trash stays hidden)
     limit: int | None = Query(None, ge=1, le=200),
     kind: JobKind = JobKind.job,  # the Jobs or the Gigs workspace
@@ -946,6 +947,8 @@ def list_jobs(
         query = query.where(Job.tier == tier)
     if source:
         query = query.where(Job.source == source)
+    if score is not None:  # NULL scores fall out of a comparison on their own
+        query = query.where(Job.score >= score)
     if q:
         like = f"%{q}%"
         query = query.where(
@@ -958,6 +961,21 @@ def list_jobs(
         drops = _last_drops(s) if any(j.state == JobState.filtered_out for j in jobs) else {}
     jobs.sort(key=lambda j: (-(j.score or 0), -(j.data.get("rank") or 0)))
     return [_row(j, drops.get(j.id)) for j in jobs[:limit]]
+
+
+@router.get("/jobs/export.csv")
+def jobs_csv(
+    request: Request,
+    tier: Tier | None = None,
+    source: str | None = None,
+    q: str | None = None,
+    score: int | None = Query(None, ge=1, le=10),
+    kind: JobKind = JobKind.job,  # the Jobs or the Gigs workspace
+) -> Response:  # fmt: skip
+    """Every job that passed the filters or was AI-scored, narrowed by the Jobs page filters."""
+    name = "linkit-gigs.csv" if kind == JobKind.gig else "linkit-jobs.csv"
+    with _db(request)() as s:
+        return _attachment(export_jobs_csv(s, kind, tier, source, q, score), "text/csv", name)
 
 
 def _tailoring(cv: TailoredCV | None) -> dict[str, Any] | None:

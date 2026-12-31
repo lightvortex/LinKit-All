@@ -286,6 +286,7 @@ export const ar: Record<string, string> = {
   // Jobs
   'jobs.title': 'الوظائف',
   'jobs.shown': 'يظهر {n}',
+  'jobs.exportCsv': 'تصدير CSV',
   'jobs.searchPh': 'ابحث في المسمى والشركة والموقع',
   'jobs.searchLabel': 'البحث في الوظائف',
   'jobs.filter.state': 'الحالة',
@@ -294,6 +295,7 @@ export const ar: Record<string, string> = {
   'jobs.filter.allStates': 'كل الحالات',
   'jobs.filter.allTiers': 'كل التطابقات',
   'jobs.filter.allSources': 'كل المصادر',
+  'jobs.filter.score': 'التقييم 1–10 كحد أدنى',
   'jobs.col.score': 'التقييم',
   'jobs.col.job': 'الوظيفة',
   'jobs.col.state': 'الحالة',

@@ -52,6 +52,7 @@ const STATES = ['filtered_out', 'below_threshold', 'awaiting_review', 'queued_ap
       @if (!gigs()) {
         <button type="button" class="btn" aria-controls="add-job" [attr.aria-expanded]="adding()" (click)="adding.set(!adding())">{{ 'jobs.add.open' | t }}</button>
       }
+      <a class="btn" [href]="exportCsvUrl()" download>{{ 'jobs.exportCsv' | t }}</a>
     </div>
 
     @if (adding() && !gigs()) {
@@ -111,6 +112,9 @@ const STATES = ['filtered_out', 'below_threshold', 'awaiting_review', 'queued_ap
         <option value="mid">{{ 'common.tier.mid' | t }}</option>
         <option value="low">{{ 'common.tier.low' | t }}</option>
       </select>
+      <input class="input w-28" type="number" min="1" max="10" step="1" dir="ltr"
+             [placeholder]="'jobs.filter.score' | t" [attr.aria-label]="'jobs.filter.score' | t"
+             [ngModel]="scoreText()" (ngModelChange)="scoreChanged($event)">
       <select class="input w-40" [attr.aria-label]="'jobs.filter.source' | t" [ngModel]="source()" (ngModelChange)="setFilter('source', $event)">
         <option value="">{{ 'jobs.filter.allSources' | t }}</option>
         @for (s of sources(); track s) { <option [value]="s">{{ s | src }}</option> }
@@ -203,6 +207,8 @@ export class JobsPage {
   protected readonly source = computed(() => this.params()?.get('source') ?? '');
   /** What the search box shows: ahead of `q` while the user types. */
   protected readonly qText = signal('');
+  /** The minimum AI score in the box ("score at least 5"): ahead of `score` while the user types. */
+  protected readonly scoreText = signal('');
   /** The open job lives in the URL (`?job=12`), so a reload or a shared link opens the same drawer. */
   protected readonly selected = computed(() => Number(this.params()?.get('job')) || null);
   protected readonly loading = signal(false);
@@ -215,6 +221,7 @@ export class JobsPage {
   /** A phone row has room for the reason chip on its own line, wrapped over two lines at most. */
   protected readonly rowHeight = computed(() => (this.compact() ? (!this.wide() && this.rows().some(this.reasonOf) ? 116 : 76) : 60));
   private timer?: ReturnType<typeof setTimeout>;
+  private scoreTimer?: ReturnType<typeof setTimeout>;
   /** "Add a job" (`POST /jobs/add`): links, or one link plus the pasted posting. */
   protected readonly adding = signal(false);
   protected readonly links = signal('');
@@ -246,6 +253,10 @@ export class JobsPage {
     effect(() => {
       const q = this.q(); // a link or a back step changed the URL: follow it, unless the user is mid-word
       if (this.timer === undefined) this.qText.set(q);
+    });
+    effect(() => {
+      const score = this.params()?.get('score') ?? ''; // same for the score box
+      if (this.scoreTimer === undefined) this.scoreText.set(score);
     });
     effect(() => {
       const kind = this.shell.kind();
@@ -282,14 +293,37 @@ export class JobsPage {
     }, 250);
   }
 
+  /** The minimum AI score: only 1–10 counts; empty (or out of range) means "any score". */
+  scoreChanged(value: string): void {
+    this.scoreText.set(value);
+    clearTimeout(this.scoreTimer);
+    this.scoreTimer = setTimeout(() => {
+      this.scoreTimer = undefined;
+      const text = this.scoreText().trim();
+      const n = Number(text);
+      const ok = text !== '' && Number.isInteger(n) && n >= 1 && n <= 10 ? String(n) : '';
+      if (ok && this.scoreText() !== ok) this.scoreText.set(ok); // tidy what was typed, e.g. "07"
+      this.setFilter('score', ok);
+    }, 250);
+  }
+
   /** Open a job in the drawer (or close it with null) by changing the URL; closing replaces the entry so Back does not reopen it. */
   protected select(id: number | null): void {
     if (id === null && this.selected() === null) return;
     void this.router.navigate([], { queryParams: { job: id }, queryParamsHandling: 'merge', replaceUrl: id === null });
   }
 
-  protected setFilter(key: 'q' | 'state' | 'tier' | 'source', value: string): void {
+  protected setFilter(key: 'q' | 'state' | 'tier' | 'source' | 'score', value: string): void {
     void this.router.navigate([], { queryParams: { [key]: value || null }, queryParamsHandling: 'merge', replaceUrl: true });
+  }
+
+  /** CSV of every job that passed the filters or was AI-scored, narrowed by the current filters. */
+  protected exportCsvUrl(): string {
+    const p = new URLSearchParams({ kind: this.shell.kind() });
+    for (const [k, v] of [['q', this.q()], ['tier', this.tier()], ['source', this.source()], ['score', this.scoreText()]] as const) {
+      if (v) p.set(k, v);
+    }
+    return `/api/jobs/export.csv?${p}`;
   }
 
   async addJobs(e: Event): Promise<void> {
@@ -345,7 +379,7 @@ export class JobsPage {
   async load(): Promise<void> {
     const params = new URLSearchParams();
     const group = GROUPS[this.state()];
-    for (const [k, v] of [['q', this.q()], ['state', group ? '' : this.state()], ['tier', this.tier()], ['source', this.source()], ['kind', this.shell.kind()]]) {
+    for (const [k, v] of [['q', this.q()], ['state', group ? '' : this.state()], ['tier', this.tier()], ['source', this.source()], ['score', this.scoreText()], ['kind', this.shell.kind()]]) {
       if (v) params.set(k, v);
     }
     this.loading.set(true);

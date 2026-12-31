@@ -266,6 +266,7 @@ export const en: Record<string, string> = {
   // Jobs
   'jobs.title': 'Jobs',
   'jobs.shown': '{n} shown',
+  'jobs.exportCsv': 'Export CSV',
   'jobs.searchPh': 'Search title, company, location',
   'jobs.searchLabel': 'Search jobs',
   'jobs.filter.state': 'State',
@@ -274,6 +275,7 @@ export const en: Record<string, string> = {
   'jobs.filter.allStates': 'All states',
   'jobs.filter.allTiers': 'All matches',
   'jobs.filter.allSources': 'All sources',
+  'jobs.filter.score': 'Score at least 1–10',
   'jobs.col.score': 'Score',
   'jobs.col.job': 'Job',
   'jobs.col.state': 'State',
