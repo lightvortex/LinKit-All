@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+from loguru import logger
 from playwright.async_api import BrowserContext, Playwright
 from websockets.asyncio.client import ClientConnection
 from websockets.asyncio.client import connect as ws_connect
@@ -63,7 +64,8 @@ _identity_cache: dict[str, Identity] = {}  # per Chrome binary path
 
 class ChromeError(RuntimeError):
     """Chrome is not installed, did not start, or did not open its debugging port.
-    `code` (no_browser | no_screen) is the run's pause reason when the UI has words for it."""
+    `code` (no_browser | no_screen | no_debug_port) is the run's pause reason when the UI
+    has words for it."""
 
     code: str | None = None
 
@@ -284,7 +286,10 @@ async def _wait_ready(
         if (info := await _version(port)) is not None:
             return info
         if time.monotonic() >= deadline:
-            raise ChromeError(f"Chrome did not open its debugging port within {timeout:.0f} s")
+            raise ChromeError(
+                f"Chrome did not open its debugging port within {timeout:.0f} s",
+                "no_debug_port",
+            )
         await asyncio.sleep(0.2)
 
 
@@ -369,6 +374,25 @@ async def launch_chrome(
         )
     identity = await _headless_identity(exe, timeout) if headless else None
     proc, port, info = await _start(exe, profile_dir, headless=headless, timeout=timeout)
+    if info is None:  # port never opened (a display that came up after has_screen) — retry headless
+        await _terminate(proc)
+        if not headless:
+            logger.debug("headed Chrome never opened its debug port; retrying headless")
+            identity = await _headless_identity(exe, timeout)
+            headless = True
+            proc, port, info = await _start(exe, profile_dir, headless=headless, timeout=timeout)
+            if info is None:
+                raise ChromeError(
+                    "Chrome did not open its debugging port twice; try Settings > Applying > "
+                    "Show the browser window off (headless).",
+                    "no_debug_port",
+                ) from None
+        else:
+            raise ChromeError(
+                "Chrome did not open its debugging port within the timeout. "
+                "The profile may be stuck or the port occupied.",
+                "no_debug_port",
+            ) from None
     running = RunningChrome(proc, port, profile_dir, f"http://127.0.0.1:{port}")
     if identity is not None:
         try:
