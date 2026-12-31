@@ -200,7 +200,7 @@ export const en: Record<string, string> = {
   'setup.apply.maxPause': 'Longest pause between applications (seconds)',
   'setup.apply.pauseHint': 'A random wait in this range keeps the pace human.',
   'setup.apply.parallel': 'Sites worked on at the same time (1-3)',
-  'setup.apply.parallelHint': 'Sites worked on at the same time; the pause only applies between applications on the same site.',
+  'setup.apply.parallelHint': 'Sites worked on at the same time; the pause only applies between applications on the same site. Set 1 to auto-apply one job at a time.',
   'setup.apply.pauseInvalid': "The shortest pause can't be longer than the longest pause.",
 
   // Setup: saved passwords
@@ -1543,6 +1543,7 @@ export const en: Record<string, string> = {
   'live.reason.captcha': 'CAPTCHA',
   'live.reason.validation_error': 'the form rejected the answers',
   'live.reason.login_issue': 'sign-in problem',
+  'live.reason.login_page': 'the site asks you to sign in',
   'live.reason.two_factor': 'verification code needed',
   'live.reason.needs_vault': 'password vault needed',
   'live.reason.vault_locked': 'password vault locked',

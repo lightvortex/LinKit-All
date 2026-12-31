@@ -220,7 +220,7 @@ export const ar: Record<string, string> = {
   'setup.apply.maxPause': 'أطول مدة انتظار بين الطلبات (ثوانٍ)',
   'setup.apply.pauseHint': 'انتظار عشوائي ضمن هذا المدى يُبقي الإيقاع طبيعيًا.',
   'setup.apply.parallel': 'عدد المواقع التي يُعمل عليها في الوقت نفسه (١-٣)',
-  'setup.apply.parallelHint': 'مواقع يُعمل عليها في الوقت نفسه؛ ولا تُطبَّق مدة الانتظار إلا بين الطلبات على الموقع نفسه.',
+  'setup.apply.parallelHint': 'مواقع يُعمل عليها في الوقت نفسه؛ ولا تُطبَّق مدة الانتظار إلا بين الطلبات على الموقع نفسه. ضع ١ للتقديم التلقائي على وظيفة واحدة في كل مرة.',
   'setup.apply.pauseInvalid': 'لا يمكن أن تكون أقصر مدة انتظار أطول من أطول مدة.',
 
   // Setup: saved passwords
@@ -1687,6 +1687,7 @@ export const ar: Record<string, string> = {
   'live.reason.captcha': 'اختبار CAPTCHA',
   'live.reason.validation_error': 'رفض النموذج الإجابات',
   'live.reason.login_issue': 'مشكلة في تسجيل الدخول',
+  'live.reason.login_page': 'الموقع يطلب تسجيل الدخول',
   'live.reason.two_factor': 'مطلوب رمز تحقق',
   'live.reason.needs_vault': 'يلزم فتح خزنة كلمات المرور',
   'live.reason.vault_locked': 'خزنة كلمات المرور مقفلة',

@@ -284,7 +284,7 @@ class ApplySection(BaseModel):
     headless: bool = False  # True hides the browser window
     min_pause_s: int = Field(20, ge=0)  # random wait between live applications
     max_pause_s: int = Field(60, ge=0)
-    parallel_sites: int = Field(3, ge=1, le=3)  # sites worked on at the same time
+    parallel_sites: int = Field(3, ge=1, le=3)  # sites at once; 1 = one job at a time
     generic_agent: bool = True  # use the AI form agent for sites without a dedicated handler
     google_signin: bool = False  # live: press a site's "Sign in with Google" (see google_signin)
     # ban-risk sites: never driven by the app; the job waits in Needs you for the user's browser

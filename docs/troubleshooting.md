@@ -79,6 +79,12 @@ linkit ai-check
   apply stage. It parks the job in **Needs you** instead of crashing now (see
   [Applying > When the site closes the page](applying.md)); press **Retry** or apply in your own
   browser.
+- **A parked job does not say why.** The park message names what you are needed for (sign in,
+  answer a question, confirm). If it only says "finish it yourself", the dead-end reason is in
+  the message or in the park's `why` parameter, and the screenshot shows the page. See
+  [Applying > Why a parked job needs you](applying.md).
+- **Auto-applying too many jobs at once.** Set **Sites worked on at the same time**
+  (**Settings > Advanced**) to 1.
 
 ## CV problems
 

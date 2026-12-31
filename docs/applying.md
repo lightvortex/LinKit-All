@@ -82,7 +82,8 @@ follow-up is due.
   ATS (all Greenhouse boards are one site, all Lever boards another) or, for the generic
   agent, the host of the apply link. On one site, jobs go one at a time, best score first,
   with the random pause between them. The pause never waits for another site. Set
-  `parallel_sites = 1` to work through sites one after the other.
+  `parallel_sites = 1` (**Settings > Advanced > Sites worked on at the same time**) to auto-apply
+  one job at a time, one site after another.
 - A dry run uses a short pause of 2 to 5 seconds.
 - The Live Run picture shows the latest frame from whichever site is working.
 - Each site gets its own Chrome profile, so sessions last between runs. The window is visible
@@ -111,6 +112,24 @@ form, the dedicated handler takes over.
 
 Workday, iCIMS, Taleo and SuccessFactors have no dedicated handler yet. Jobs there go to the
 generic agent, which signs in or signs up as described below.
+
+### Why a parked job needs you
+
+- **Answer a question** — the open questions, grouped, with what was answered already.
+- **The form rejected the answers** — the validation messages, and the answers so far.
+- **A CAPTCHA appeared** — solve it in the page, or let the app retry on a fresh page.
+- **Ready to submit** — live mode; check the screenshot and confirm.
+- **Sign-in problem** — the site asks you to sign in before it takes the application (a
+  password box, or one user box with a Sign in button). Open it, sign in, press Retry.
+- **Account needed** — the site asks you to register before applying and no saved account
+  fits.
+- **Finish this one yourself** — the last resort, with the reason in the message (for example
+  "Apply kept leading to more job ads").
+
+A dead end reached while pressing Apply (too many hops, the button opened nothing, no way
+forward) parks with the reason in the message. When the page it stopped on is a sign-in page,
+the park says **Sign-in problem** instead of "finish it yourself": the site only wants you to
+sign in there, nothing else.
 
 ### Test every kind of application
 

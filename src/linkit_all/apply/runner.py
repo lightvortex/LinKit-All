@@ -1052,8 +1052,19 @@ class Applier:
                 transition(s, job, JobState.failed, reason, shots[-1:], code)
             return Outcome("failed", reason, shots[-1:])
 
-        def by_hand(reason: str, code: str) -> Outcome:
-            """A dead end: the user finishes it in their own browser with what was prepared."""
+        async def by_hand(reason: str, code: str) -> Outcome:
+            """A dead end: the user finishes it in their own browser with what was prepared.
+            When the page at the dead end asks to sign in, the user only needs to sign in there:
+            the park says so instead of "finish it yourself"."""
+            if await login_form(page):
+                return park(
+                    ActionKind.login_issue,
+                    "the site asks you to sign in before it takes the application: "
+                    f"{hand_off('sign in')}",
+                    "login_page",
+                    {"why": code, "site": urlparse(page.url).netloc},
+                    answers=filled,
+                )
             return park(
                 ActionKind.apply_by_hand,
                 f"{BY_HAND_MSG} ({reason})",
@@ -1128,14 +1139,14 @@ class Applier:
             if r.action == "open":  # a job ad: press its Apply and see where it leads
                 hops += 1
                 if hops > MAX_APPLY_HOPS:
-                    return by_hand("Apply kept leading to more job ads", "too_many_hops")
+                    return await by_hand("Apply kept leading to more job ads", "too_many_hops")
                 before = await _where(page)
                 with timing.step("press button"):
                     await press_apply(page, r)
                 await _settle(page)
                 # same page, no new questions, even after waiting: e.g. a sign-up teaser popup
                 if not await _moved_on(page, before):
-                    return by_hand("pressing Apply opened nothing", "apply_no_effect")
+                    return await by_hand("pressing Apply opened nothing", "apply_no_effect")
                 if assisted(page.url, apply_cfg.assisted_hosts):
                     return await self._park_in_browser(info.id, page.url, filled)
                 self._note_apply_host(info.id, page.url)
@@ -1165,7 +1176,7 @@ class Applier:
                     ActionKind.knockout, r.reason, "knockout", {"question": r.questions[0].label}
                 )
             if r.action == "stop" or r.button is None:
-                return by_hand(r.reason or "no way forward", r.code or "no_way_forward")
+                return await by_hand(r.reason or "no way forward", r.code or "no_way_forward")
             if r.action == "next":
                 with timing.step("press button"):
                     await press_next(page, r)
@@ -1234,7 +1245,7 @@ class Applier:
                     answers=filled,
                 )
             return fail("no confirmation page after submitting", "no_confirmation")
-        return by_hand(f"more than {MAX_AGENT_PAGES} pages", "too_many_pages")
+        return await by_hand(f"more than {MAX_AGENT_PAGES} pages", "too_many_pages")
 
     async def _agent_account(
         self,
