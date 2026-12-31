@@ -75,6 +75,10 @@ linkit ai-check
   over and over. Turn on live applying to apply for real.
 - **A job I expected is missing.** Open the **Jobs** page and look at its history. A filtered job
   shows the rule that dropped it.
+- **An application hung, or keeps failing on one site.** The site may close the page under the
+  apply stage. It parks the job in **Needs you** instead of crashing now (see
+  [Applying > When the site closes the page](applying.md)); press **Retry** or apply in your own
+  browser.
 
 ## CV problems
 

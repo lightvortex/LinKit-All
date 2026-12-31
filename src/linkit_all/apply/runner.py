@@ -26,6 +26,9 @@ from playwright.async_api import (
     Playwright,
     async_playwright,
 )
+from playwright.async_api import (
+    Error as PlaywrightError,
+)
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -509,7 +512,10 @@ class Applier:
                 return
             dirs = self._keep_trace.pop(key, [])
             first = dirs[0] / "trace.zip" if dirs else None
-            await browser.tracing.stop(path=str(first) if first else None)
+            try:
+                await browser.tracing.stop(path=str(first) if first else None)
+            except PlaywrightError:  # the site closed the page mid-apply; the real error
+                logger.debug("tracing stop: the browser was already closed")  # was the one lost
             for d in dirs[1:]:  # ponytail: overlapping jobs share one trace, copied to each
                 if first is not None:
                     shutil.copyfile(first, d / "trace.zip")
@@ -764,8 +770,12 @@ class Applier:
         finally:
             live.cancel()
             await asyncio.gather(live, return_exceptions=True)  # removes the frame file if last
-            await self._trace_stop(key, browser, out_dir if keep_trace else None)
-            await page.close()
+            try:  # the site can close the page mid-apply; never lose the real error to it
+                await self._trace_stop(key, browser, out_dir if keep_trace else None)
+            except PlaywrightError:
+                logger.debug("job {}: trace stop on a closed browser", job_id)
+            with contextlib.suppress(PlaywrightError):
+                await page.close()
 
     async def _park_in_browser(
         self, job_id: int, url: str, answers: dict[str, Any] | None = None

@@ -6,6 +6,7 @@ container with data-lk="<key>" and describes its controls. Filling uses those ke
 
 from typing import Any
 
+from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import Frame, Locator, Page
 
 from linkit_all.apply.answers import Question
@@ -164,15 +165,24 @@ def _inside(page: Page | Frame, box: Locator, css: str) -> Locator:
     return box.locator(css).or_(box.and_(page.locator(css)))
 
 
+async def _safe_count(locator: Locator) -> int:
+    """`count()` that survives the target closing mid-fill: 0 means "not found" (the same
+    answer a missing option gets), so the field is reported instead of the apply crashing."""
+    try:
+        return await locator.count()
+    except PlaywrightError:
+        return 0
+
+
 async def _choose(
     page: Page | Frame, box: Any, text: str, role: str, trusted: bool = False
 ) -> None:
     control = box.get_by_role(role, name=text, exact=True)
-    if await control.count():
+    if await _safe_count(control):
         await _tick(control.first, trusted)
         return
     label = box.locator("label").filter(has_text=text)  # custom-styled inputs: click the label
-    if not await label.count():
+    if not await _safe_count(label):
         raise FillError(f"option {text!r} not found")
     await label.first.click()
 

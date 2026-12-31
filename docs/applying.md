@@ -201,6 +201,28 @@ You have two choices:
 
 Lever uses hCaptcha, and Greenhouse and Ashby can use reCAPTCHA, so expect this on live runs.
 
+## When the site closes the page
+
+Some sites close the tab under you mid-application — SuccessFactors job boards are the worst
+offenders. A page that closes raises on every count and read of the form, so one unguarded
+`count()` used to crash the whole apply (`TargetClosedError`) and leave the job **failed** with
+a cryptic error, which looked like the run hanging on that job.
+
+The apply stage now treats a closed page as an answer, not a crash:
+
+- Counting form controls, validation errors and CAPTCHA frames tolerates the page closing: a
+  closed page reads as "no controls" / "no CAPTCHA", the same as a page without any.
+- Pressing Apply on a job ad whose page closes under the press returns quietly; the runner
+  re-checks the page instead of raising.
+- Filling a radio or option whose element vanished reports the field as unfilled (a failed
+  field), not a crash.
+- Stopping the browser trace on a browser the site already closed is dropped with a debug
+  line, so the log shows the real error and not a second one from cleanup.
+
+What you see instead of the crash: the job parks in **Needs you** as "Apply in your own
+browser" — for example when Apply kept leading to more job ads — or it **failed** with a clear
+reason. Press **Retry** in the Action Center, or **Open in my browser** and apply there.
+
 ## Terms of service notes
 
 - **Company forms** (Greenhouse, Lever, Ashby and similar) are what their owners publish for

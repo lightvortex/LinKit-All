@@ -1,12 +1,13 @@
 """ATS handler interface: where the form is, how to read it, what success looks like."""
 
+import contextlib
 import re
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlparse
 
 from playwright.async_api import Error as PlaywrightError
-from playwright.async_api import Page
+from playwright.async_api import Locator, Page
 
 from linkit_all.apply.accounts import Account, PasswordRules
 from linkit_all.apply.answers import Question
@@ -25,6 +26,17 @@ ERRORS = "[role=alert], [class*=error i], [class*=invalid i]:not(.ng-invalid), .
 
 class PostingGone(Exception):
     """The form never showed and the page says the posting is gone."""
+
+
+async def safe_count(locator: Locator) -> int:
+    """`Locator.count()` that survives the target closing: a site (or a tab a press opened)
+    can close the page mid-apply, and every `count()` then raises `TargetClosedError`.
+    Callers read 0 as "no controls" / "no CAPTCHA" and park the job for the user instead
+    of crashing the whole apply (job 135, University of Sheffield)."""
+    try:
+        return await locator.count()
+    except PlaywrightError:
+        return 0
 
 
 # Confirmation wording of sites without a handler (the generic form agent).
@@ -140,15 +152,21 @@ class Handler:
 
     async def captcha_shown(self, page: Page) -> bool:
         frames = page.locator(CAPTCHA)
-        return any([await frames.nth(i).is_visible() for i in range(await frames.count())])
+        for i in range(await safe_count(frames)):
+            try:  # the target closed between the count and the visibility check
+                if await frames.nth(i).is_visible():
+                    return True
+            except PlaywrightError:
+                pass
+        return False
 
     async def errors(self, page: Page) -> list[str]:
         """Visible validation messages (alerts and error-styled elements, not question text)."""
         found = page.locator(ERRORS).locator("visible=true")
-        texts = [
-            " ".join((await found.nth(i).inner_text()).split())
-            for i in range(min(await found.count(), 30))
-        ]
+        texts: list[str] = []
+        for i in range(min(await safe_count(found), 30)):
+            with contextlib.suppress(PlaywrightError):  # target closed between count and read
+                texts.append(" ".join((await found.nth(i).inner_text()).split()))
         return sorted({t for t in texts if t})[:10]
 
     # -- account gate: ATS sites that need a login override these (CLAUDE.md §5.5) --

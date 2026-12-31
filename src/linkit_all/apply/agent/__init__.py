@@ -24,6 +24,7 @@ from typing import Any, Literal, cast, get_args
 from weakref import WeakKeyDictionary
 
 from loguru import logger
+from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import Frame, Locator, Page
 from playwright.async_api import TimeoutError as PlaywrightTimeout
 from pydantic import BaseModel
@@ -40,7 +41,7 @@ from linkit_all.apply.answers import (
 )
 from linkit_all.apply.assist import AnswerBank, answer_questions, remember_bank_secrets
 from linkit_all.apply.form import FillError, fill_in, lost_values
-from linkit_all.apply.handlers.base import CAPTCHA, ERRORS, goto
+from linkit_all.apply.handlers.base import CAPTCHA, ERRORS, goto, safe_count
 from linkit_all.core import timing
 from linkit_all.providers.base import LLMProvider, render
 from linkit_all.sources.liveness import closed_text
@@ -154,7 +155,7 @@ async def locate(page: Page, key: str) -> Locator:
     css = f'[data-lk-agent~="{key}"]'
     for frame in await frames_of(page):
         loc = frame.locator(css)
-        if await loc.count():
+        if await safe_count(loc):
             return loc.first
     return page.locator(css).first
 
@@ -321,7 +322,7 @@ def _norm(text: str) -> str:
 async def _frame_of(page: Page, key: str) -> Frame:
     """The frame holding control `key` (the main frame if it is not found)."""
     for frame in await frames_of(page):
-        if await frame.locator(f'[data-lk-input="{key}"]').count():
+        if await safe_count(frame.locator(f'[data-lk-input="{key}"]')):
             return frame
     return page.main_frame
 
@@ -386,7 +387,7 @@ async def _alerts(page: Page) -> set[str]:
     texts = set()
     for frame in await frames_of(page):
         found = frame.locator(ERRORS).locator("visible=true")
-        for i in range(min(await found.count(), 30)):
+        for i in range(min(await safe_count(found), 30)):
             with contextlib.suppress(Exception):  # e.g. an SVG error icon has no inner text
                 el = found.nth(i)
                 if await el.evaluate(_REAL_ERROR_JS, timeout=2000):
@@ -778,14 +779,20 @@ async def press_apply(page: Page, result: StepResult) -> None:
     target = await locate(page, result.button.id)
     await decline_cookies(page)
     before, here_now = set(page.context.pages), page.url
-    await target.click()
+    try:
+        await target.click()
+    except PlaywrightError:  # the site closed the page under the press: the caller re-checks
+        return
     tab = None
     for _ in range(NEW_TAB_WAIT_S * 4):  # same-tab navigation or an in-page form: no new tab
         if new := [p for p in page.context.pages if p not in before]:
             tab = new[0]
             break
-        if page.url != here_now:
-            return
+        try:
+            if page.url != here_now:
+                return
+        except PlaywrightError:  # the page closed under the wait: give up on this press
+            break
         await asyncio.sleep(0.25)
     if tab is None:
         return
@@ -840,6 +847,10 @@ async def captcha_shown(page: Page) -> bool:
     """A CAPTCHA challenge frame is visible, on the page or inside one of its frames."""
     for frame in await frames_of(page):
         found = frame.locator(CAPTCHA)
-        if any([await found.nth(i).is_visible() for i in range(await found.count())]):
-            return True
+        for i in range(await safe_count(found)):
+            try:  # the target closed between the count and the visibility check
+                if await found.nth(i).is_visible():
+                    return True
+            except PlaywrightError:
+                pass
     return False
