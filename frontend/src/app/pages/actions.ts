@@ -196,6 +196,25 @@ const SOURCES: Record<string, string> = {
         </section>
       }
 
+      @if (view() === 'finish' && loginSites().length) {
+        <section class="card" aria-labelledby="fin-signin">
+          <h2 id="fin-signin">
+            <span>{{ 'fin.signin.title' | t }}</span>
+            @if (browser().open) { <span class="badge tier-high">{{ 'actions.browser.open' | t }}</span> }
+          </h2>
+          <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">{{ 'fin.signin.why' | t }}</p>
+          <ul class="mt-4 space-y-2">
+            @for (s of loginSites(); track s.site) {
+              <li class="flex flex-wrap items-center gap-3 text-sm">
+                <bdi dir="ltr" class="font-medium">{{ s.site }}</bdi>
+                <span class="text-slate-500">{{ plural('fin.signin.count', s.count) }}</span>
+                <button type="button" class="btn" [disabled]="busy() || browser().open" [attr.aria-label]="'fin.signin.open' | t" (click)="signIn(s.site)">{{ 'fin.signin.open' | t }}</button>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+
       @for (c of groupCards(); track c.key) {
         <section class="card" [attr.aria-label]="c.g.label">
           <h2><span>{{ plural('fin.group.asks', c.g.count) }}</span>&ngsp;<bdi dir="auto" class="font-semibold">{{ c.g.label }}</bdi></h2>
@@ -422,6 +441,25 @@ export class ActionsPage {
       }),
   );
 
+  /** Sites that parked applications at their own sign-in: one "Sign in" row per domain, newest job's for the link. */
+  protected readonly loginSites = computed<{ site: string; count: number; job: { id: number; title: string; apply_url: string } }[]>(() => {
+    const bySite = new Map<string, { count: number; newest: ActionItem }>();
+    for (const a of this.items()) {
+      if (a.kind !== 'login_issue') continue;
+      const site = String(a.params?.['site'] ?? '').trim();
+      if (!site.includes('.')) continue; // no host (e.g. "your email"): not a site to open
+      const cur = bySite.get(site);
+      if (cur === undefined) bySite.set(site, { count: 1, newest: a });
+      else {
+        cur.count += 1;
+        if (a.id > cur.newest.id) cur.newest = a;
+      }
+    }
+    return [...bySite.entries()]
+      .map(([site, { count, newest }]) => ({ site, count, job: { id: newest.job.id, title: newest.job.title, apply_url: newest.job.apply_url } }))
+      .sort((x, y) => y.count - x.count || x.site.localeCompare(y.site));
+  });
+
   constructor() {
     effect(() => {
       this.live.changed();
@@ -470,6 +508,19 @@ export class ActionsPage {
     try {
       await this.api.post('/linkedin/google-check');
       this.showToast(this.i18n.t('fin.google.opened'));
+    } catch (e) {
+      this.showToast((e as Error).message);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /** Open a site in the app browser on the profile its applications use; the user signs in by hand, and later applications reuse that session. Nothing is typed. */
+  protected async signIn(site: string): Promise<void> {
+    this.busy.set(true);
+    try {
+      await this.api.post('/actions/login-sites/open', { site });
+      this.showToast(this.i18n.t('fin.signin.opened'));
     } catch (e) {
       this.showToast((e as Error).message);
     } finally {

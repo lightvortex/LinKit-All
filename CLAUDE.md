@@ -140,7 +140,7 @@ approve/reject); <5 or dropped by prefilter = `low` -> hidden, but the user may 
 
 ### 5.7 Action Center (UI: "Needs you", tabs Approve jobs = review, Finish applications)
 Parked: unknown_question, confirm_submit, confirm_email, captcha, validation_error, login_issue,
-two_factor, apply_by_hand, apply_in_browser ("Open in my browser", "I applied"), knockout ("Apply anyway"). Reopen via "Open in app browser" (same browser profile), then Retry. Notify via
+two_factor, apply_by_hand, apply_in_browser ("Open in my browser", "I applied"), knockout ("Apply anyway"). Reopen via "Open in app browser" (same browser profile), then Retry. `login_issue` parks group per domain in the Finish view: a per-domain **Sign in** opens the site in the app browser on the profile its applications use, the user signs in by hand once, later applications reuse that session (maintainer 2027-01-01). Notify via
 WebSocket + optional desktop notification. Open questions are grouped and answered once for many; sensitive
 ones group only on exact wording. One-time "always" choices (agreements, notice period, relocation,
 demographics) are saved to the profile. "Rewrite with AI" / "Draft with AI" on free-text answers and the email body (optional wish, Undo; never sensitive).

@@ -25,6 +25,13 @@ Each item shows the job, a message, and screenshots of the page when it stopped.
 | **Knock-out question** | A question on the form would reject you if you answered it honestly: more years of experience than your profile shows, a degree above the one on your CV, no sponsorship offered when you need it, a work-authorization requirement your profile does not meet, or a pay ceiling below what you expect. A fixed set of rules finds it before anything is filled, with no AI. | Press **Apply anyway** to send the application with your real answer, or skip the job under **More**. **Apply anyway** is not a go-ahead to submit: with *Submit without asking me first* off, the form still waits as **Ready to submit**. |
 | **Two-factor** | The site asked for a sign-in code. | Apply by hand, or retry after you have dealt with the code. |
 
+## Sites waiting at sign-in
+
+When applications park at a site's sign-in, **Needs you → Finish applications** shows a
+**Sign in to a site** card listing each domain and how many applications are waiting. **Sign in**
+opens the site in the app browser on the profile its applications use; you sign in by hand once,
+and later applications reuse that session. The app never types for you.
+
 ## Buttons
 
 - **Save answers and retry** (unknown questions): your answers go into the

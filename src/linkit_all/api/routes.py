@@ -117,6 +117,7 @@ from linkit_all.sources.labels import label_for, offline_label
 from linkit_all.sources.manual import MAX_LINKS, pasted, pdf_text
 from linkit_all.sources.manual import read as read_job
 from linkit_all.sources.manual import store as store_job
+from linkit_all.sources.parsing import ats_of
 from linkit_all.sources.resolve import resolve as resolve_boards
 from linkit_all.sources.text import norm_company
 
@@ -1422,6 +1423,72 @@ async def open_app_browser(request: Request, item_id: int) -> dict[str, Any]:
 @router.delete("/actions/{item_id}/browser", status_code=204)
 async def close_app_browser(request: Request, item_id: int) -> None:
     await _user_browser(request).close()
+
+
+@router.get("/actions/login-sites")
+def list_login_sites(request: Request) -> list[dict[str, Any]]:
+    """Open login_issue items, grouped by the site they parked on, for the Needs you tab's
+    per-domain "Sign in" button. Parks whose site is not a hostname ("your email") are dropped."""
+    sites: dict[str, list[dict[str, Any]]] = {}
+    with _db(request)() as s:
+        rows = s.execute(
+            select(ActionItem, Job).join(Job, Job.id == ActionItem.job_id)
+            .where(
+                ActionItem.status == ActionStatus.open,
+                ActionItem.kind == ActionKind.login_issue,
+            ).order_by(ActionItem.id.desc())
+        ).all()  # fmt: skip
+        for item, job in rows:
+            host = str(item.params.get("site") or "").strip()
+            if "." not in host or " " in host:  # a hostname, not "your email" or a label
+                continue
+            sites.setdefault(host, []).append(
+                {
+                    "id": job.id,
+                    "title": job.title,
+                    "apply_url": job.data.get("apply_url") or job.url,
+                }
+            )
+    return [{"site": host, "count": len(jobs), "jobs": jobs} for host, jobs in sites.items()]
+
+
+class OpenSite(BaseModel):
+    site: str
+
+    @field_validator("site")
+    @classmethod
+    def _site(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("site cannot be empty")
+        return v.strip()
+
+
+@router.post("/actions/login-sites/open", status_code=201)
+async def open_login_site(request: Request, body: OpenSite) -> dict[str, Any]:
+    """Open the site in the app browser on the profile its applications use, so the user signs in
+    by hand once. The saved session is then reused by auto apply. Nothing is typed by the app."""
+    with _db(request)() as s:
+        rows = s.execute(
+            select(ActionItem, Job).join(Job, Job.id == ActionItem.job_id)
+            .where(
+                ActionItem.status == ActionStatus.open,
+                ActionItem.kind == ActionKind.login_issue,
+            ).order_by(ActionItem.id.desc())
+        ).all()  # fmt: skip
+        found = next(
+            (
+                (i, j)
+                for i, j in rows
+                if str(i.params.get("site") or "").strip().casefold() == body.site.casefold()
+            ),
+            None,
+        )
+        if found is None:
+            raise HTTPException(404, "No waiting application for that site")
+        job = found[1]
+        url = job.data.get("apply_url") or job.url
+        ats = job.ats or ats_of(url, "generic")
+    return await _open_profile(request, profile_dir(_settings(request), ats), url)
 
 
 @router.get("/linkedin/google-check")
