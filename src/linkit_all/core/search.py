@@ -301,8 +301,13 @@ class ApplySection(BaseModel):
     parallel_sites: int = Field(3, ge=1, le=3)  # sites at once; 1 = one job at a time
     generic_agent: bool = True  # use the AI form agent for sites without a dedicated handler
     google_signin: bool = False  # live: press a site's "Sign in with Google" (see google_signin)
-    # ban-risk sites: never driven by the app; the job waits in Needs you for the user's browser
+    # ban-risk sites: not driven unless auto_assisted is on (headed only); the job waits in
+    # Needs you for the user's browser
     assisted_hosts: list[str] = ["linkedin.com", "indeed.com", "glassdoor.com"]
+    # opt-in: drive the assisted hosts too. Headed mode only — a hidden window is what these
+    # sites ban, so headless runs keep waiting in Needs you. Log in once per site; the session
+    # lives in the site's persistent profile and is reused by later applications.
+    auto_assisted: bool = False
     email_daily_cap: int = Field(15, ge=1, le=100)  # live application emails per day
     followup_days: int = Field(7, ge=3, le=60)  # one follow-up after this many days of silence
     # None = not decided yet, True = tailor the CV per job (needs LibreOffice), False = send

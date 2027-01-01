@@ -699,7 +699,11 @@ class Applier:
         with self.db.begin() as s:  # the file the LinKit extension uploads if the user takes over
             row = s.get_one(Job, job_id)
             row.data = {**row.data, "cv_pdf": cv_pdf}
-        if handler is None and assisted(info.apply_url, self.cfg.apply.assisted_hosts):
+        if (
+            handler is None
+            and assisted(info.apply_url, self.cfg.apply.assisted_hosts)
+            and not self._drives_assisted
+        ):
             return await self._park_in_browser(job_id, info.apply_url)
         with self.db() as s:
             profile = s.get_one(Profile, 1)
@@ -776,6 +780,12 @@ class Applier:
                 logger.debug("job {}: trace stop on a closed browser", job_id)
             with contextlib.suppress(PlaywrightError):
                 await page.close()
+
+    @property
+    def _drives_assisted(self) -> bool:
+        """Opt-in auto apply drives the ban-risk sites too. Headed mode only: a hidden window is
+        what these sites ban, so headless runs keep parking them in Needs you."""
+        return self.cfg.apply.auto_assisted and not self.cfg.apply.headless
 
     async def _park_in_browser(
         self, job_id: int, url: str, answers: dict[str, Any] | None = None
@@ -1116,6 +1126,7 @@ class Applier:
                     ActionKind.login_issue,
                     f"This site needs an account: {hand_off('sign in')}",
                     "account_needed",
+                    {"site": urlparse(page.url).netloc},  # groups under the per-domain Sign in
                 )
             if r.missing:
                 return park(
@@ -1147,7 +1158,7 @@ class Applier:
                 # same page, no new questions, even after waiting: e.g. a sign-up teaser popup
                 if not await _moved_on(page, before):
                     return await by_hand("pressing Apply opened nothing", "apply_no_effect")
-                if assisted(page.url, apply_cfg.assisted_hosts):
+                if assisted(page.url, apply_cfg.assisted_hosts) and not self._drives_assisted:
                     return await self._park_in_browser(info.id, page.url, filled)
                 self._note_apply_host(info.id, page.url)
                 handed = await self._hand_to_handler(page, info, ctx, profile, out_dir)
@@ -1289,7 +1300,7 @@ class Applier:
                 )
             if await signup_link_needed(page) and not await open_signup(page):
                 msg = f"No sign-up link found on {host}: {hand_off('create an account')}"
-                return park(ActionKind.login_issue, msg, "account_needed")
+                return park(ActionKind.login_issue, msg, "account_needed", {"site": host})
             # saved before the sign-up click: a crash never loses the password
             account = create_account(vault, WEB, host, profile.email, PasswordRules())
             since = utcnow()

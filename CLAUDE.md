@@ -123,8 +123,7 @@ Tailoring happens just before applying, After applied, jobs.outcome (no_reply, r
   come from the profile only (age questions from the date of birth). Sponsorship/work authorization left on "Ask me":
   job country in `authorized_countries` -> no sponsorship/authorized, in `visa_countries` -> sponsorship needed/not authorized, else Action Center.
 - Missing setup parks the job with `needs_vault`, `vault_locked` or `needs_email`; it continues once done (`retry-code`).
-- Ban-risk sites (`apply.assisted_hosts`: LinkedIn, Indeed, Glassdoor; maintainer 2026-11-07) are never driven and get no
-  account: the job parks `apply_in_browser`. The user opens it in their own browser, where the LinKIt Fill extension
+- Ban-risk sites (`apply.assisted_hosts`: LinkedIn, Indeed, Glassdoor; maintainer 2026-11-07) are driven only when `apply.auto_assisted` is on and the window is headed (a hidden window is what they ban; maintainer 2027-01-01), else the job parks `apply_in_browser`. The user opens it in their own browser, where the LinKIt Fill extension
   (`src/linkit_all/extension/`, MV3, pairing token, `api/assist.py`) fills each step, or any page by right-click "Fill with LinKIt" (AI for optional fields too; page -> job by site job id, address, or title + company, never a guess; the job follows its Apply into the employer's tab; LinkedIn's public page shows offsite vs Easy Apply, not where); the user presses Next/Submit.
   Dead ends park `apply_by_hand` (link, CV, answers so far). No CAPTCHA solving: CAPTCHAs park for the user.
 - Email applications (`mailto:`, `apply/email_apply.py`): Gmail/Yahoo SMTP or Outlook Graph; short cover

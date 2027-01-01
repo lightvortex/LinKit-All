@@ -1170,6 +1170,8 @@ export const en: Record<string, string> = {
   'settings.apply.browser': 'Browser window',
   'settings.apply.limits': 'Limits',
   'settings.apply.showWindowHint': 'Applies to every browser LinKit runs. When a site needs you (a CAPTCHA or a Google check), the window opens anyway.',
+  'settings.apply.autoAssisted': 'I understand the risks: auto-apply to LinkedIn and other assisted sites',
+  'settings.apply.autoAssistedHint': 'LinKit drives LinkedIn, Indeed and Glassdoor itself instead of waiting in Needs you — the browser window must be shown. Sign in once per site (Needs you › Sign in); the session is saved for later applications. With the window hidden these sites still wait for you.',
   'settings.apply.agent': 'Let the AI fill in forms on other sites',
   'settings.apply.agentHint': 'For sites LinKit has no built-in support for, the AI reads each form page and fills it in.',
   'settings.adv.intro': 'The exact numbers behind the presets. Safe to explore: changed values are marked, and each one can be reset.',

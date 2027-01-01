@@ -239,6 +239,8 @@ export interface ApplySection {
   max_per_run: number;
   daily_cap_per_site: number;
   headless: boolean;
+  /** opt-in: auto-apply drives the assisted hosts too (headed mode only) */
+  auto_assisted: boolean;
   min_pause_s: number;
   max_pause_s: number;
   parallel_sites: number;

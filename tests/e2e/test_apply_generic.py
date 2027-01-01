@@ -426,6 +426,61 @@ def test_a_linkedin_job_is_never_driven_by_the_app(env: dict[str, Any]) -> None:
     assert not any("linkedin" in u for u in env["state"]["seen"])  # no page of it was loaded
 
 
+def drive_assisted(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A driven run asks for a headed window; CI has no screen, so the launch itself is forced
+    headless — what these tests check is the runner's park gate, not the window."""
+    from linkit_all.core import chrome
+
+    real = chrome.open_context
+
+    async def forced(pw: Any, profile_dir: Path, *, headless: bool) -> tuple[Any, Any]:
+        return await real(pw, profile_dir, headless=True)
+
+    monkeypatch.setattr(runner, "open_context", forced)
+
+
+def test_auto_assisted_headed_drives_a_ban_risk_site_instead_of_parking(
+    env: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    drive_assisted(monkeypatch)
+    linkedin = "https://www.linkedin.com/jobs/view/3"
+    on_board(env, "", url=linkedin)  # the job sits on the ban-risk site itself
+    env["state"]["extra"][linkedin] = FORM  # and its page is the form, not a job ad
+    assert run(env, auto_assisted=True, headless=False)["dry_run"] == 1
+    assert any("linkedin" in u for u in env["state"]["seen"])  # the page was loaded and driven
+    with env["db"]() as s:
+        job = s.get_one(Job, env["job"])
+        assert job.state == JobState.tailored
+        assert job.data["filled"]["Full name"]["value"] == "Jane Doe"
+
+
+def test_auto_assisted_headed_follows_apply_into_the_ban_risk_site(
+    env: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    drive_assisted(monkeypatch)
+    linkedin = "https://www.linkedin.com/jobs/view/4"
+    env["state"]["extra"][linkedin] = FORM
+    on_board(env, f'<a href="{linkedin}">Apply on LinkedIn</a>')
+    assert run(env, auto_assisted=True, headless=False)["dry_run"] == 1
+    with env["db"]() as s:
+        job = s.get_one(Job, env["job"])
+        assert job.state == JobState.tailored
+        assert job.data["apply_host"] == "linkedin.com"
+        assert job.data["filled"]["Full name"]["value"] == "Jane Doe"
+
+
+def test_auto_assisted_alone_still_parks_while_headless(env: dict[str, Any]) -> None:
+    on_board(env, "", url="https://www.linkedin.com/jobs/view/5")
+    assert run(env, auto_assisted=True)["needs_user"] == 1  # headless is the default
+    assert parked(env).kind == ActionKind.apply_in_browser
+
+
+def test_headed_without_the_flag_still_parks(env: dict[str, Any]) -> None:
+    on_board(env, "", url="https://www.linkedin.com/jobs/view/6")
+    assert run(env, headless=False)["needs_user"] == 1
+    assert parked(env).kind == ActionKind.apply_in_browser
+
+
 def test_a_dead_end_is_handed_to_the_user_not_failed(env: dict[str, Any]) -> None:
     env["state"]["page"] = (
         "<html><body><p>This job is advertised in our newsletter.</p></body></html>"
