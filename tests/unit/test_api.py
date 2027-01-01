@@ -144,16 +144,38 @@ def test_jobs_list_detail_and_review_actions(client: TestClient) -> None:
     detail = client.get(f"/api/jobs/{ids['Mid job']}").json()
     assert detail["events"][-1]["to"] == "awaiting_review"
 
-    body = {"ids": [ids["Mid job"], ids["Ranked job"], 999], "action": "approve"}
+    # Approve-time capture: skills join the profile (deduped case-insensitively) and the
+    # place joins the search places, which regenerate the location filters.
+    client.put(
+        "/api/profile",
+        json={"full_name": "Jane", "email": "j@x.io", "skills": ["Python"]},
+        headers=SAME_ORIGIN,
+    )
+    body = {
+        "ids": [ids["Mid job"], ids["Ranked job"], 999],
+        "action": "approve",
+        "add_skills": ["Rust", "python"],
+        "add_location": "Berlin",
+    }
     r = client.post("/api/jobs/actions", json=body, headers=SAME_ORIGIN).json()
     assert r["done"] == 1 and set(r["errors"]) == {str(ids["Ranked job"]), "999"}
     assert client.get(f"/api/jobs/{ids['Mid job']}").json()["state"] == "queued_apply"
+    assert client.get("/api/profile", headers=SAME_ORIGIN).json()["skills"] == ["Python", "Rust"]
+    cfg = client.get("/api/search", headers=SAME_ORIGIN).json()
+    assert {
+        "label": "Berlin",
+        "city": "",
+        "country": "DE",
+        "work": "ask",
+    } in cfg["search"]["places"]
+    assert "berlin" in cfg["filters"]["locations"]
     r = client.post(
         "/api/jobs/actions",
-        json={"ids": [ids["Ranked job"]], "action": "reject"},
+        json={"ids": [ids["Ranked job"]], "action": "reject", "add_skills": ["Ignored"]},
         headers=SAME_ORIGIN,
     )
     assert r.json()["done"] == 1
+    assert "Ignored" not in client.get("/api/profile", headers=SAME_ORIGIN).json()["skills"]
 
     funnel = {f["step"]: f["count"] for f in client.get("/api/report").json()["funnel"]}
     assert funnel["Found"] == 3 and funnel["AI scored"] == 2 and funnel["Queued to apply"] == 2

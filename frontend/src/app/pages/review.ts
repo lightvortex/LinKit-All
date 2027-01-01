@@ -25,6 +25,9 @@ interface Pending {
   ids: number[];
   /** Taken from the "waiting for your OK" list (not the weak-match list), so it counts against the badge until it is sent. */
   review: boolean;
+  /** What the approve-time capture dialog collected: skills to remember and a place. Empty when approving without it. */
+  skills: string[];
+  location: string;
   timer: ReturnType<typeof setTimeout>;
 }
 
@@ -80,7 +83,7 @@ const SHORTCUTS: [string, string][] = [
         <label class="flex items-center gap-2 text-sm">
           <input type="checkbox" [checked]="picked().size === shown().length" (change)="toggleAll()"> {{ 'review.selectAll' | t: { n: num(shown().length) } }}
         </label>
-        <button class="btn btn-primary" [disabled]="!picked().size" (click)="queue('approve', [...picked()])">{{ 'review.approveBtn' | t }} {{ picked().size ? num(picked().size) : '' }}</button>
+        <button class="btn btn-primary" [disabled]="!picked().size" (click)="approve([...picked()])">{{ 'review.approveBtn' | t }} {{ picked().size ? num(picked().size) : '' }}</button>
         <button class="btn btn-danger" [disabled]="!picked().size" (click)="queue('reject', [...picked()])">{{ 'review.skipBtn' | t }} {{ picked().size ? num(picked().size) : '' }}</button>
       </div>
     }
@@ -114,7 +117,7 @@ const SHORTCUTS: [string, string][] = [
                 @if (ai.red_flags.length) { <p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ 'review.redFlags' | t }} <bdi>{{ ai.red_flags.join(', ') }}</bdi></p> }
               }
               <div class="mt-2 flex flex-wrap items-center gap-3">
-                <button type="button" class="btn px-3 py-1 max-sm:min-h-10" (click)="queue('approve', [j.id])">{{ 'review.approveBtn' | t }}</button>
+                <button type="button" class="btn px-3 py-1 max-sm:min-h-10" (click)="approve([j.id])">{{ 'review.approveBtn' | t }}</button>
                 <button type="button" class="btn btn-danger px-3 py-1 max-sm:min-h-10" (click)="queue('reject', [j.id])">{{ 'review.skipBtn' | t }}</button>
                 <button type="button" class="text-sm text-brand-600 dark:text-brand-300 hover:underline max-sm:min-h-10 max-sm:px-2" (click)="open.set(j.id)">{{ 'review.details' | t }}</button>
               </div>
@@ -149,6 +152,40 @@ const SHORTCUTS: [string, string][] = [
               <dd>{{ s[1] | t }}</dd>
             }
           </dl>
+        </div>
+      </div>
+    }
+
+    @if (capture(); as cap) {
+      <div class="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/50 p-4" (click)="closeCapture()">
+        <div class="card w-full max-w-md" role="dialog" aria-modal="true" aria-labelledby="review-capture" (click)="$event.stopPropagation()">
+          <div class="flex items-center justify-between gap-3">
+            <h2 id="review-capture">{{ 'review.capture.title' | t }}</h2>
+            <button type="button" class="btn px-2 py-1" [attr.aria-label]="'common.drawer.close' | t" (click)="closeCapture()"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+          </div>
+          <p class="mt-2 text-sm text-slate-500" dir="auto">{{ 'review.capture.hint' | t }}</p>
+          @if (cap.candidates.length) {
+            <fieldset class="mt-3">
+              <legend class="text-sm font-medium">{{ 'review.capture.skills' | t }}</legend>
+              <ul class="mt-2 max-h-48 space-y-1 overflow-auto">
+                @for (c of cap.candidates; track c) {
+                  <li>
+                    <label class="flex items-center gap-2 text-sm">
+                      <input type="checkbox" [checked]="captureSelected().has(c)" (change)="toggleCapture(c)"> <bdi>{{ c }}</bdi>
+                    </label>
+                  </li>
+                }
+              </ul>
+            </fieldset>
+          }
+          <label class="mt-3 block text-sm" for="capture-custom">{{ 'review.capture.custom' | t }}</label>
+          <input id="capture-custom" class="input w-full" type="text" dir="auto" [placeholder]="'review.capture.customPh' | t" [ngModel]="captureCustom()" (ngModelChange)="captureCustom.set($event)">
+          <label class="mt-3 block text-sm" for="capture-location">{{ 'review.capture.location' | t }}</label>
+          <input id="capture-location" class="input w-full" type="text" dir="auto" [placeholder]="'review.capture.locationPh' | t" [ngModel]="captureLocation()" (ngModelChange)="captureLocation.set($event)">
+          <div class="mt-4 flex flex-wrap justify-end gap-2">
+            <button type="button" class="btn" (click)="approveOnly()">{{ 'review.capture.only' | t }}</button>
+            <button type="button" class="btn btn-primary" (click)="confirmCapture()">{{ 'review.capture.remember' | t }}</button>
+          </div>
         </div>
       </div>
     }
@@ -193,6 +230,11 @@ export class ReviewPage implements OnDestroy {
   protected readonly open = signal<number | null>(null);
   protected readonly focus = signal<number | null>(null);
   protected readonly help = signal(false);
+  /** The approve-time capture dialog: which jobs it came from and the skill candidates from their AI scores. */
+  protected readonly capture = signal<{ ids: number[]; candidates: string[] } | null>(null);
+  protected readonly captureSelected = signal(new Set<string>());
+  protected readonly captureCustom = signal('');
+  protected readonly captureLocation = signal('');
   protected readonly toast = signal('');
   /** The toast follows an approval: it also offers to apply right away. */
   protected readonly offerApply = signal(false);
@@ -251,10 +293,72 @@ export class ReviewPage implements OnDestroy {
 
   // ---- approve / skip with Undo ---------------------------------------------------------------------------
 
+  /** Approve, first asking what to remember when the jobs list skills your CV lacks (possible matches only). */
+  protected approve(ids: number[]): void {
+    const candidates = this.tab() === 'awaiting_review' ? this.missingSkills(ids) : [];
+    if (!candidates.length) {
+      this.queue('approve', ids);
+      return;
+    }
+    this.capture.set({ ids, candidates });
+    this.captureSelected.set(new Set());
+    this.captureCustom.set('');
+    this.captureLocation.set('');
+  }
+
+  /** The skills the AI says are missing plus the requirements the CV does not meet, deduped across the jobs. */
+  private missingSkills(ids: number[]): string[] {
+    const seen = new Map<string, string>();
+    for (const id of ids) {
+      const ai = this.jobs().find((j) => j.id === id)?.ai;
+      if (!ai) continue;
+      for (const skill of ai.missing_skills) {
+        const text = skill.trim();
+        if (text && !seen.has(text.toLowerCase())) seen.set(text.toLowerCase(), text);
+      }
+      for (const req of ai.requirements ?? []) {
+        const text = req.text.trim();
+        if (req.met !== 'yes' && text && !seen.has(text.toLowerCase())) seen.set(text.toLowerCase(), text);
+      }
+    }
+    return [...seen.values()];
+  }
+
+  protected toggleCapture(skill: string): void {
+    this.captureSelected.update((s) => {
+      const next = new Set(s);
+      if (!next.delete(skill)) next.add(skill);
+      return next;
+    });
+  }
+
+  /** Approve with whatever the dialog collected; the server saves the skills to the profile and the place to the search. */
+  protected confirmCapture(): void {
+    const cap = this.capture();
+    if (!cap) return;
+    const skills = [...this.captureSelected()];
+    const custom = this.captureCustom().trim();
+    if (custom && !skills.some((s) => s.toLowerCase() === custom.toLowerCase())) skills.push(custom);
+    this.capture.set(null);
+    this.queue('approve', cap.ids, skills, this.captureLocation().trim());
+  }
+
+  /** Approve without remembering anything extra. */
+  protected approveOnly(): void {
+    const cap = this.capture();
+    if (!cap) return;
+    this.capture.set(null);
+    this.queue('approve', cap.ids);
+  }
+
+  protected closeCapture(): void {
+    this.capture.set(null);
+  }
+
   /** Hide the jobs now; send the request after 10 seconds unless the user presses Undo. */
-  queue(action: Verb, ids: number[]): void {
+  queue(action: Verb, ids: number[], skills: string[] = [], location = ''): void {
     if (!ids.length) return;
-    const batch: Pending = { id: ++this.seq, action, ids, review: this.tab() === 'awaiting_review', timer: setTimeout(() => void this.send(batch, false), UNDO_MS) };
+    const batch: Pending = { id: ++this.seq, action, ids, review: this.tab() === 'awaiting_review', skills, location, timer: setTimeout(() => void this.send(batch, false), UNDO_MS) };
     this.pending.push(batch);
     this.syncPending();
     this.hide(ids, true);
@@ -302,7 +406,7 @@ export class ReviewPage implements OnDestroy {
     this.pending.splice(at, 1);
     clearTimeout(batch.timer);
     if (!this.pending.length) this.toast.set('');
-    const body = { ids: batch.ids, action: batch.action };
+    const body = { ids: batch.ids, action: batch.action, add_skills: batch.skills, add_location: batch.location };
     try {
       if (keepalive) {
         await apiFetch('/api/jobs/actions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: true });
@@ -356,7 +460,8 @@ export class ReviewPage implements OnDestroy {
   // ---- keyboard ---------------------------------------------------------------------------------------------
 
   protected escape(): void {
-    if (this.help()) this.help.set(false);
+    if (this.capture()) this.closeCapture();
+    else if (this.help()) this.help.set(false);
     else this.open.set(null);
   }
 
@@ -371,7 +476,7 @@ export class ReviewPage implements OnDestroy {
       e.preventDefault();
       return;
     }
-    if (this.help() || this.open() !== null) return;
+    if (this.help() || this.capture() || this.open() !== null) return;
     if (k === 'z') {
       if (!this.pending.length) return;
       this.undo();
@@ -380,7 +485,7 @@ export class ReviewPage implements OnDestroy {
     }
     if (k === 'a' && e.shiftKey) {
       if (!this.picked().size) return;
-      this.queue('approve', [...this.picked()]);
+      this.approve([...this.picked()]);
       e.preventDefault();
       return;
     }
@@ -393,7 +498,8 @@ export class ReviewPage implements OnDestroy {
       this.focus.set(next.id);
       this.reveal(next.id);
     } else if (job && (k === 'a' || k === 's')) {
-      this.queue(k === 'a' ? 'approve' : 'reject', [job.id]);
+      if (k === 'a') this.approve([job.id]);
+      else this.queue('reject', [job.id]);
     } else if (job && k === 'o') {
       this.open.set(job.id);
     } else if (job && k === 'x') {

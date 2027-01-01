@@ -389,6 +389,15 @@ export const en: Record<string, string> = {
   'review.empty.low': 'No weak matches.',
   'review.noMatch': 'No jobs match this search.',
   'review.filter.allModes': 'All work modes',
+  'review.capture.title': 'Remember what is missing?',
+  'review.capture.hint': 'Tick the skills you have or type your own, and a place you would work. Future runs rank and pick up these jobs automatically.',
+  'review.capture.skills': 'Your CV lacks these',
+  'review.capture.custom': 'Another skill',
+  'review.capture.customPh': 'e.g. Kubernetes',
+  'review.capture.location': 'Location',
+  'review.capture.locationPh': 'City or country',
+  'review.capture.remember': 'Approve & remember',
+  'review.capture.only': 'Approve only',
 
   // Live search (Activity)
   'live.stages': 'Stages to run',

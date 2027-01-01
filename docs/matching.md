@@ -83,6 +83,11 @@ Select jobs and press **Approve** (they join the apply queue) or **Skip** (they 
 You can also open a job and approve or skip it from its panel. This is also how you apply to a
 low-tier job: approve it by hand.
 
+When you approve a possible match whose AI score lists skills your CV lacks, a small dialog asks
+what to remember: tick the missing skills (or type your own) and a location. The skills are saved
+to your profile — tailoring may then add them — and the place joins your search places, so future
+runs rank and pick up jobs asking for them. **Approve only** approves without saving anything.
+
 ## The `[matching]` settings
 
 ```toml

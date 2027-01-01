@@ -417,6 +417,15 @@ export const ar: Record<string, string> = {
   'review.empty.low': 'لا توجد تطابقات ضعيفة.',
   'review.noMatch': 'لا توجد وظائف تطابق هذا البحث.',
   'review.filter.allModes': 'كل أنماط العمل',
+  'review.capture.title': 'هل نتذكر الناقص؟',
+  'review.capture.hint': 'حدّد المهارات التي لديك أو اكتب مهارة، واكتب مكانًا تعمل فيه. ستُرجّح عمليات البحث القادمة هذه الوظائف وتلتقطها تلقائيًا.',
+  'review.capture.skills': 'تنقص سيرتك الذاتية',
+  'review.capture.custom': 'مهارة أخرى',
+  'review.capture.customPh': 'مثال: Kubernetes',
+  'review.capture.location': 'الموقع',
+  'review.capture.locationPh': 'مدينة أو دولة',
+  'review.capture.remember': 'موافقة وتذكّر',
+  'review.capture.only': 'موافقة فقط',
 
   // Live search (Activity)
   'live.stages': 'المراحل المراد تنفيذها',

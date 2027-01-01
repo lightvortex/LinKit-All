@@ -38,6 +38,7 @@ from linkit_all.apply.email_send import (
 from linkit_all.apply.email_verify import EmailLoginError, check_login, credentials, microsoft
 from linkit_all.apply.runner import is_pickable
 from linkit_all.apply.vault import Vault, VaultError, VaultLocked, WrongPassphrase
+from linkit_all.core import geo
 from linkit_all.core.api_keys import KNOWN, delete_keys, get_keys, set_keys
 from linkit_all.core.backup import backup as make_backup
 from linkit_all.core.backup import copies as backup_copies
@@ -90,6 +91,7 @@ from linkit_all.core.scheduler import apply_schedule, next_runs
 from linkit_all.core.search import (
     DEFAULT_TELEGRAM_CHANNELS,
     WORK_MODES,
+    Place,
     SearchConfig,
     SourcesSection,
     load_search,
@@ -1109,11 +1111,17 @@ def event_screenshot(request: Request, job_id: int, event_id: int, n: int) -> Fi
 class JobAction(BaseModel):
     ids: list[int]
     action: Literal["approve", "reject"]
+    #: Skills the user picked from the job's missing list (or typed) while approving: saved to the
+    #: profile so future runs rank jobs asking for them higher.
+    add_skills: list[str] = []
+    #: A place the user typed while approving: saved as a search place so future runs pick it up.
+    add_location: str = ""
 
 
 @router.post("/jobs/actions")
 def job_actions(request: Request, body: JobAction) -> dict[str, Any]:
-    """approve: review/low tier -> apply queue; reject: -> skipped."""
+    """approve: review/low tier -> apply queue; reject: -> skipped. Approving can also carry skills
+    and a location to remember (the capture dialog), saved only when at least one job approved."""
     target = JobState.queued_apply if body.action == "approve" else JobState.skipped
     done, errors = 0, {}
     with _db(request).begin() as s:
@@ -1130,7 +1138,35 @@ def job_actions(request: Request, body: JobAction) -> dict[str, Any]:
                 done += 1
             except InvalidTransition as e:
                 errors[job_id] = str(e)
+        if done and body.action == "approve":
+            _capture_approve(s, body.add_skills, body.add_location)
     return {"done": done, "errors": errors}
+
+
+def _capture_approve(s: Session, add_skills: list[str], add_location: str) -> None:
+    """Save what the approve-time capture dialog collected: skills go to the profile (tailoring may
+    add them), the place to the search places (which derive the location filters). Both deduped."""
+    skills = [x for x in (sk.strip() for sk in add_skills) if x]
+    if skills:
+        profile = s.get(Profile, 1)
+        if profile is not None:
+            known = {_norm(x) for x in profile.skills}
+            added = [sk for sk in skills if _norm(sk) not in known]
+            if added:  # reassign so SQLAlchemy marks the JSON column dirty
+                profile.skills = [*profile.skills, *added]
+    loc = add_location.strip()
+    if not loc:
+        return
+    row = s.get(SearchConfigRow, 1)
+    cfg = SearchConfig.model_validate(row.data) if row else SearchConfig()
+    prev = list(cfg.search.places)
+    city, iso = geo.locate(loc)  # "Manchester" -> ("Manchester", "GB"); unknown -> ("", "")
+    label = city or loc
+    if not any(_norm(p.label) in {_norm(label), _norm(loc)} for p in prev):
+        place = Place(label=label, country=iso, work="ask")
+        search = cfg.search.model_copy(update={"places": [*prev, place]})
+        cfg = cfg.model_copy(update={"search": search})
+        _save_cfg(s, apply_places(cfg, prev))
 
 
 class OutcomeBody(BaseModel):
