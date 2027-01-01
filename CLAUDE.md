@@ -186,7 +186,7 @@ tests/        unit, fixtures/<ats>/*.html, e2e (dry-run only) · docs/ (incl. ph
 
 ## 9. Working rules for agents
 - Small, focused changes; one module per task when possible. Don't refactor unrelated code.
-  Type hints everywhere; ruff + mypy clean; tests for every new logic path.
+  Type hints everywhere; ruff + mypy clean; tests for every new logic path; never run pytest locally (suite ~14 min): CI (test-matrix.yml) runs it.
 - New source or ATS handler = plugin + fixture + tests. No live-site calls in CI; E2E apply tests are dry-run only, never submit real applications.
 - Ask before updating this file when a decision in it changes (max 200 lines). Unsure? Ask; don't guess.
 

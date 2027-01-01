@@ -33,8 +33,9 @@ To keep your real data apart from experiments, point `LINKIT_DATA_DIR` at a scra
 uv run ruff check .
 uv run ruff format --check .
 uv run mypy
-uv run pytest
 ```
+
+Never run pytest locally: the full suite takes ~14 min and CI runs it on Windows, macOS and Linux.
 
 pre-commit runs ruff and mypy for you:
 
@@ -42,7 +43,7 @@ pre-commit runs ruff and mypy for you:
 uv run pre-commit install
 ```
 
-CI runs the same four commands on Windows, macOS and Linux with Python 3.11, 3.12 and 3.13,
+CI runs the same checks plus pytest on Windows, macOS and Linux with Python 3.11, 3.12 and 3.13,
 and builds the frontend.
 
 ## Tests and fixtures

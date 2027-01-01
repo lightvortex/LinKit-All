@@ -18,10 +18,9 @@ The web page needs a build first: `cd frontend && npm ci && npx ng build`. Set `
 uv run ruff check .
 uv run ruff format --check .
 uv run mypy
-uv run pytest
 ```
 
-CI runs the same four commands on Windows, macOS and Linux.
+Never run pytest locally: the full suite takes ~14 min, and CI runs it on Windows, macOS and Linux.
 
 ## Rules
 

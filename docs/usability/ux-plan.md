@@ -499,7 +499,7 @@ Answered: Q2 internships count (D13); Q3 Outlook branch (D14); Q4 no power-user 
 ## 16. Execution status
 
 Started 2026-10-29. An orchestrator planned and reviewed; Sonnet executors built; Haiku assistants searched and browser-tested.
-Rules: one commit per phase on `main`; Arabic written for every new key; no new dependencies; ruff, mypy, pytest and `ng build` clean.
+Rules: one commit per phase on `main`; Arabic written for every new key; no new dependencies; ruff, mypy and `ng build` clean locally; pytest runs in CI, never locally.
 
 | Tasks | Phase | Status | Commit |
 |---|---|---|---|

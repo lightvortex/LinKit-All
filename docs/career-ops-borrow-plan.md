@@ -46,13 +46,13 @@ What the user sees when all of it is done:
 ## Rules for every work package
 
 - CLAUDE.md §2 hard constraints hold. Sensitive questions never go to the AI. Dry run never submits.
-- **Never edit CLAUDE.md** (it is at 199 of 200 lines). The maintainer decides the lines listed in "CLAUDE.md decisions" below.
+- **Never edit CLAUDE.md** (it is at 200 of 200 lines). The maintainer decides the lines listed in "CLAUDE.md decisions" below.
 - One module per package where possible. Type hints, ruff and mypy clean, a test for every new logic path.
 - New source = plugin + fixture under `tests/fixtures/<name>/` + test. No live-site calls in CI.
   Fixtures are captured once by hand from the public endpoint and trimmed to 2-3 postings with made-up names.
 - Every ported file's docstring ends with `Logic adapted from career-ops (MIT).` and NOTICE gets one entry (step 0).
 - User-facing words go through `frontend/src/app/i18n/en.ts` and `ar.ts`.
-- Each package ends with: `uv run ruff check . && uv run mypy src && uv run pytest tests/unit -q`.
+- Each package ends with: `uv run ruff check . && uv run mypy src`. Never run pytest locally (the full suite takes ~14 min): CI runs it.
 
 ## Step 0: setup (do first, 15 minutes)
 
@@ -98,7 +98,7 @@ What the user sees when all of it is done:
 | D1 | **Fact check on the final CV.** After rendering, extract text from the tailored PDF and compare with the original: every number, date, employer and job title in the tailored text must exist in the original or the locked facts. A new one rolls the patches back (event `tailor_fact_check_failed`). | new `tailor/verify/facts.py`, called in `tailor/pipeline.py` next to `verify_pdf` | `tests/unit/test_tailor_facts.py`: "Engineer" → "Senior Engineer" fails; "40%" not in source fails; reworded bullet passes |
 | D2 | **SSRF guard.** Before any fetch of a user-pasted or scraped URL, resolve the host and refuse loopback, link-local, RFC1918 and cloud-metadata addresses. `localhost` stays allowed for our own API. | `sources/http.py` | unit test with a patched resolver |
 | D3 | **Outbound secret guard.** One check in `LLMProvider.complete`: the prompt must not contain a vault password, token or app password (reuse `apply/answers.py:scrub` and `remember_secrets`). A hit raises and is logged without the value. First read `providers/base.py`; if the check already exists there, only add the test. | `providers/base.py` | `tests/unit/test_providers.py`: prompt with a remembered secret is refused |
-| D4 | **Golden score set.** 20 made-up job + CV pairs with an expected tier, run through `linkit bench` with a recorded provider response; fails when a prompt change moves more than 2 of 20. | `bench/ai.py`, `tests/fixtures/golden/` | `uv run pytest tests/unit/test_golden_scores.py` |
+| D4 | **Golden score set.** 20 made-up job + CV pairs with an expected tier, run through `linkit bench` with a recorded provider response; fails when a prompt change moves more than 2 of 20. | `bench/ai.py`, `tests/fixtures/golden/` | `tests/unit/test_golden_scores.py` passes in CI |
 
 ## E. Job sources (55 plugins)
 
@@ -145,8 +145,8 @@ Rough size: A 2 days, B 1.5 days, C 2.5 days, D 1.5 days, F 1 day, E about 5 day
 
 ## Verification (for the checking agent)
 
-1. For every ID above, confirm the "Done when" test file exists and passes: `uv run pytest tests/unit -q -k "<name>"`.
-2. Whole suite: `uv run ruff check . && uv run mypy src && uv run pytest -q` (e2e is dry-run only).
+1. For every ID above, confirm the "Done when" test file exists and passes in CI (never run pytest locally).
+2. Whole suite: `uv run ruff check . && uv run mypy src` locally; CI runs pytest (e2e is dry-run only).
 3. Sources: `uv run python -c "from linkit_all.sources import registry; r=registry(); print(len(r))"` is at least 55 higher than before step 0 (record the before number in `docs/career-ops-borrow-plan.md`). Every E-table name is a key.
 4. Companies: `linkit seed-boards` then `linkit status` shows the seeded boards; second run adds none.
 5. Apply: `linkit apply-probe` against the bench fake board (`src/linkit_all/bench/board.py`) with a knock-out form parks `knockout`; with a reveal-on-answer form fills the revealed field; nothing is submitted in dry run.
