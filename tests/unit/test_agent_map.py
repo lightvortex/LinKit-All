@@ -301,6 +301,51 @@ def test_step_seeds_the_secrets_from_the_profile_and_the_answer_bank(
     assert seen == [{"Zorbian", "777000"}]
 
 
+def test_challenge_wording_parks_a_200_page_with_no_captcha_frame(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A bot challenge (a Cloudflare/Turnstile interstitial) loads with status 200 and no captcha
+    iframe: only the wording on the page proves it, so step() stops before touching anything."""
+    from linkit_all.apply import agent
+    from linkit_all.apply.answers import ApplicationAnswers, Context
+    from linkit_all.apply.assist import AnswerBank
+    from linkit_all.core.db import init_db
+
+    db = init_db(tmp_path / "db.sqlite")
+
+    class Page:
+        async def title(self) -> str:
+            return "Just a moment..."
+
+    async def no(*a: Any) -> bool:
+        return False
+
+    monkeypatch.setattr(agent, "captcha_shown", no)  # no iframe to find: the wording is the proof
+    ctx = Context("A B", "a@b.c", "1", "Cairo", ApplicationAnswers(nationality="Zorbian"))
+    r = asyncio.run(
+        agent.step(
+            Page(),  # type: ignore[arg-type]
+            None,  # type: ignore[arg-type]
+            ctx, AnswerBank(db), "", "", {}, tmp_path,
+        )
+    )  # fmt: skip
+    assert r.code == "captcha"
+
+
+def test_challenge_shown_ignores_an_ordinary_page(monkeypatch: pytest.MonkeyPatch) -> None:
+    from linkit_all.apply import agent
+
+    class Page:
+        async def title(self) -> str:
+            return "Backend Engineer — Acme careers"
+
+    async def body(*a: Any) -> str:
+        return "Apply for our backend role. We use Python, FastAPI and PostgreSQL."
+
+    monkeypatch.setattr(agent, "page_text", body)
+    assert asyncio.run(agent.challenge_shown(Page())) is False  # type: ignore[arg-type]
+
+
 def test_a_sentence_never_goes_into_a_link_or_handle_box() -> None:
     """SmartRecruiters (2026-11-17) refused "No, I do not have an X profile" in its X box."""
     from linkit_all.apply.answers import Question

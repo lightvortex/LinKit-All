@@ -44,6 +44,7 @@ from linkit_all.apply.form import FillError, fill_in, lost_values
 from linkit_all.apply.handlers.base import CAPTCHA, ERRORS, goto, safe_count
 from linkit_all.core import timing
 from linkit_all.providers.base import LLMProvider, render
+from linkit_all.sources.browser_extract import CHALLENGE
 from linkit_all.sources.liveness import closed_text
 
 _SNAPSHOT = (Path(__file__).parent / "snapshot.js").read_text("utf-8")
@@ -523,6 +524,10 @@ async def step(
         return StepResult(
             "other", "stop", reason="a CAPTCHA is shown: only you can solve it", code="captcha"
         )
+    if await challenge_shown(page):  # the challenge is the page itself, not an iframe in it
+        return StepResult(
+            "other", "stop", reason="a CAPTCHA is shown: only you can solve it", code="captcha"
+        )
     with timing.step("wait for page"):
         await decline_cookies(page)
     controls = await _drawn(page)
@@ -846,6 +851,14 @@ async def decline_cookies(page: Page) -> str | None:
                 await page.wait_for_timeout(500)
                 return str(pressed)
     return None
+
+
+async def challenge_shown(page: Page) -> bool:
+    """The page itself shows a bot challenge. A challenge page loads with status 200 and no
+    captcha iframe, so only the wording proves it (is_challenge() would need status >= 400)."""
+    if CHALLENGE.search(await page.title()):
+        return True
+    return bool(CHALLENGE.search(await page_text(page, 500)))
 
 
 async def captcha_shown(page: Page) -> bool:

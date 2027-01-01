@@ -19,6 +19,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from loguru import logger
+from playwright._impl._errors import TargetClosedError
 from playwright.async_api import (
     BrowserContext,
     Locator,
@@ -42,6 +43,7 @@ from linkit_all.apply.accounts import (
 )
 from linkit_all.apply.agent import (
     captcha_shown,
+    challenge_shown,
     enter_code,
     field_map,
     locate,
@@ -719,6 +721,7 @@ class Applier:
             # forms lost 3.5 minutes each on optional fields); waits that need longer say so
             page.set_default_timeout(10_000)
             page.set_default_navigation_timeout(60_000)  # a slow site still loads
+        live_page = [page]  # the agent reopens the page here if the site closes it mid-apply
         # ponytail: pages of parallel sites all write the one current.jpg, latest frame wins
         live = asyncio.create_task(
             live_frames(
@@ -732,7 +735,7 @@ class Applier:
             if handler is not None:
                 outcome = await self._fill_and_decide(page, handler, info, ctx, profile, out_dir)
             else:
-                outcome = await self._agent_apply(page, info, ctx, profile, out_dir)
+                outcome = await self._agent_apply(page, info, ctx, profile, out_dir, live_page)
             keep_trace = outcome.status == "failed"
             return outcome
         except UsageLimitError as e:  # before any state change: the job just waits
@@ -779,7 +782,7 @@ class Applier:
             except PlaywrightError:
                 logger.debug("job {}: trace stop on a closed browser", job_id)
             with contextlib.suppress(PlaywrightError):
-                await page.close()
+                await live_page[0].close()
 
     @property
     def _drives_assisted(self) -> bool:
@@ -1022,7 +1025,13 @@ class Applier:
             )
 
     async def _agent_apply(
-        self, page: Page, info: JobInfo, ctx: Context, profile: Profile, out_dir: Path
+        self,
+        page: Page,
+        info: JobInfo,
+        ctx: Context,
+        profile: Profile,
+        out_dir: Path,
+        live_page: list[Page],
     ) -> Outcome:
         """A site without a handler: the model maps each page, our code fills and presses.
         Same rules as the handlers: dry run never submits, live waits for the user's confirm
@@ -1062,6 +1071,30 @@ class Applier:
                 transition(s, job, JobState.failed, reason, shots[-1:], code)
             return Outcome("failed", reason, shots[-1:])
 
+        closed = 0
+
+        async def reopen() -> bool:
+            """The site closed the page mid-apply (Indeed hands the application over to the
+            employer's tab and closes the listing): the last URL opens again in the same
+            browser context. Once per job; a second close fails the job instead of crashing
+            the whole apply."""
+            nonlocal page, closed
+            if closed:
+                return False
+            closed = 1
+            try:
+                last = page.url
+            except Exception:  # a closed page may not even report its URL
+                last = info.apply_url or info.url
+            try:
+                page = await page.context.new_page()
+                live_page[0] = page
+                await goto(page, last)
+                await _settle(page)
+            except TargetClosedError:
+                return False
+            return True
+
         async def by_hand(reason: str, code: str) -> Outcome:
             """A dead end: the user finishes it in their own browser with what was prepared.
             When the page at the dead end asks to sign in, the user only needs to sign in there:
@@ -1085,178 +1118,211 @@ class Applier:
 
         hops = 0
         for n in range(1, MAX_AGENT_PAGES + 1):
-            r = await step(
-                page, self.provider, ctx, self.bank, cv, summary, brief, out_dir,
-                dry_run=not live, knockout_ok=knockout_ok,
-                categories=apply_cfg.answer_categories,
-            )  # fmt: skip
-            shots.append(str(out_dir / f"page_{n}.png"))
-            await _shot(page, path=shots[-1], full_page=True)
-            filled.update(_summary(r.questions, r.answers, r.sources))
-            if await captcha_shown(page):
-                return park(ActionKind.captcha, CAPTCHA_MSG, "captcha")
-            if r.page_kind in ("login", "signup"):
-                # sign-up is never touched in a dry run; one try, so a site that keeps asking parks
-                if live and apply_cfg.google_signin and not tried_google:
-                    tried_google = True
-                    google = await sign_in_with_google(page, profile.email)
-                    if google == "signed_in":
-                        with self.db.begin() as s:
-                            job = s.get_one(Job, info.id)
-                            _event(s, job, "signed in with Google", [], "signed_in_google")
+            try:
+                r = await step(
+                    page, self.provider, ctx, self.bank, cv, summary, brief, out_dir,
+                    dry_run=not live, knockout_ok=knockout_ok,
+                    categories=apply_cfg.answer_categories,
+                )  # fmt: skip
+                shots.append(str(out_dir / f"page_{n}.png"))
+                await _shot(page, path=shots[-1], full_page=True)
+                filled.update(_summary(r.questions, r.answers, r.sources))
+                if r.code == "captcha":  # the page showed a challenge: only the user solves it
+                    return park(ActionKind.captcha, CAPTCHA_MSG, "captcha", answers=filled)
+                if await captcha_shown(page) or await challenge_shown(page):
+                    return park(ActionKind.captcha, CAPTCHA_MSG, "captcha", answers=filled)
+                if r.page_kind in ("login", "signup"):
+                    # dry run never submits sign-up; one try: a site that keeps asking parks
+                    if live and apply_cfg.google_signin and not tried_google:
+                        tried_google = True
+                        google = await sign_in_with_google(page, profile.email)
+                        if google == "signed_in":
+                            with self.db.begin() as s:
+                                job = s.get_one(Job, info.id)
+                                _event(s, job, "signed in with Google", [], "signed_in_google")
+                            await goto(page, info.apply_url or info.url)
+                            await _settle(page)
+                            continue
+                        if google == "needs_user":
+                            return park(
+                                ActionKind.login_issue,
+                                "Google needs you for this site: "
+                                f"{hand_off('sign in with Google')}",
+                                "google_needed",
+                            )
+                    if not tried_account:  # one try: a site that keeps asking parks
+                        tried_account = True
+                        gated = await self._agent_account(
+                            page, info, ctx, profile, out_dir, brief, park
+                        )
+                        if gated is not None:
+                            return gated
                         await goto(page, info.apply_url or info.url)
                         await _settle(page)
                         continue
-                    if google == "needs_user":
-                        return park(
-                            ActionKind.login_issue,
-                            f"Google needs you for this site: {hand_off('sign in with Google')}",
-                            "google_needed",
-                        )
-                if not tried_account:  # one try: a site that keeps asking parks
-                    tried_account = True
-                    gated = await self._agent_account(
-                        page, info, ctx, profile, out_dir, brief, park
+                    return park(
+                        ActionKind.login_issue,
+                        f"This site needs an account: {hand_off('sign in')}",
+                        "account_needed",
+                        {"site": urlparse(page.url).netloc},  # groups under the per-domain Sign in
                     )
-                    if gated is not None:
-                        return gated
-                    await goto(page, info.apply_url or info.url)
+                if r.missing:
+                    return park(
+                        ActionKind.unknown_question,
+                        f"{len(r.missing)} question(s) need your answer",
+                        "unknown_question",
+                        {"n": len(r.missing)},
+                        [_missing_dict(m) for m in r.missing],
+                    )
+                if r.failed or r.unfilled or r.errors:
+                    empty = [f"{label}: still empty" for label in r.unfilled]
+                    problems = [*r.failed.values(), *empty, *r.errors]
+                    detail = "; ".join(problems)[:500]
+                    return park(
+                        ActionKind.validation_error,
+                        detail,
+                        "validation_error",
+                        {"detail": detail},
+                        answers=filled,
+                    )
+                if r.action == "open":  # a job ad: press its Apply and see where it leads
+                    hops += 1
+                    if hops > MAX_APPLY_HOPS:
+                        return await by_hand("Apply kept leading to more job ads", "too_many_hops")
+                    before = await _where(page)
+                    with timing.step("press button"):
+                        await press_apply(page, r)
+                    await _settle(page)
+                    # same page, no new questions, even after waiting: e.g. a sign-up teaser popup
+                    if not await _moved_on(page, before):
+                        return await by_hand("pressing Apply opened nothing", "apply_no_effect")
+                    if await challenge_shown(page):  # the hop landed on a challenge page
+                        return park(ActionKind.captcha, CAPTCHA_MSG, "captcha", answers=filled)
+                    if assisted(page.url, apply_cfg.assisted_hosts) and not self._drives_assisted:
+                        return await self._park_in_browser(info.id, page.url, filled)
+                    self._note_apply_host(info.id, page.url)
+                    handed = await self._hand_to_handler(page, info, ctx, profile, out_dir)
+                    if handed is not None:
+                        return handed
+                    continue
+                if (
+                    r.code == "posting_gone"
+                    and (listing := workday_listing(page.url))
+                    and not retried
+                ):
+                    retried = True  # a Workday /apply link can 404 while the posting is live
+                    with self.db.begin() as s:
+                        job = s.get_one(Job, info.id)
+                        _event(
+                            s,
+                            job,
+                            "the apply link 404s: trying the listing",
+                            [],
+                            "workday_listing",
+                        )
+                    await goto(page, listing)
                     await _settle(page)
                     continue
-                return park(
-                    ActionKind.login_issue,
-                    f"This site needs an account: {hand_off('sign in')}",
-                    "account_needed",
-                    {"site": urlparse(page.url).netloc},  # groups under the per-domain Sign in
-                )
-            if r.missing:
-                return park(
-                    ActionKind.unknown_question,
-                    f"{len(r.missing)} question(s) need your answer",
-                    "unknown_question",
-                    {"n": len(r.missing)},
-                    [_missing_dict(m) for m in r.missing],
-                )
-            if r.failed or r.unfilled or r.errors:
-                empty = [f"{label}: still empty" for label in r.unfilled]
-                problems = [*r.failed.values(), *empty, *r.errors]
-                detail = "; ".join(problems)[:500]
-                return park(
-                    ActionKind.validation_error,
-                    detail,
-                    "validation_error",
-                    {"detail": detail},
-                    answers=filled,
-                )
-            if r.action == "open":  # a job ad: press its Apply and see where it leads
-                hops += 1
-                if hops > MAX_APPLY_HOPS:
-                    return await by_hand("Apply kept leading to more job ads", "too_many_hops")
-                before = await _where(page)
-                with timing.step("press button"):
-                    await press_apply(page, r)
-                await _settle(page)
-                # same page, no new questions, even after waiting: e.g. a sign-up teaser popup
-                if not await _moved_on(page, before):
-                    return await by_hand("pressing Apply opened nothing", "apply_no_effect")
-                if assisted(page.url, apply_cfg.assisted_hosts) and not self._drives_assisted:
-                    return await self._park_in_browser(info.id, page.url, filled)
-                self._note_apply_host(info.id, page.url)
-                handed = await self._hand_to_handler(page, info, ctx, profile, out_dir)
-                if handed is not None:
-                    return handed
-                continue
-            if r.code == "posting_gone" and (listing := workday_listing(page.url)) and not retried:
-                retried = True  # a Workday /apply link can 404 while the posting is live
-                with self.db.begin() as s:
-                    job = s.get_one(Job, info.id)
-                    _event(s, job, "the apply link 404s: trying the listing", [], "workday_listing")
-                await goto(page, listing)
-                await _settle(page)
-                continue
-            if r.code in ("not_eligible", "posting_gone"):
-                with self.db.begin() as s:
-                    job = s.get_one(Job, info.id)
-                    transition(s, job, JobState.skipped, r.reason, shots[-1:], r.code)
-                    if r.code == "posting_gone":
-                        job.data = {**job.data, "trash": "closed"}
-                return Outcome("skipped", r.reason, shots[-1:])
-            if r.code == "site_down":  # failed, not parked: a later run tries it again
-                return fail(r.reason, r.code)
-            if r.code == "knockout":  # before anything is typed: the user decides
-                return park(
-                    ActionKind.knockout, r.reason, "knockout", {"question": r.questions[0].label}
-                )
-            if r.action == "stop" or r.button is None:
-                return await by_hand(r.reason or "no way forward", r.code or "no_way_forward")
-            if r.action == "next":
-                with timing.step("press button"):
-                    await press_next(page, r)
-                await _settle(page)
-                continue
+                if r.code in ("not_eligible", "posting_gone"):
+                    with self.db.begin() as s:
+                        job = s.get_one(Job, info.id)
+                        transition(s, job, JobState.skipped, r.reason, shots[-1:], r.code)
+                        if r.code == "posting_gone":
+                            job.data = {**job.data, "trash": "closed"}
+                    return Outcome("skipped", r.reason, shots[-1:])
+                if r.code == "site_down":  # failed, not parked: a later run tries it again
+                    return fail(r.reason, r.code)
+                if r.code == "knockout":  # before anything is typed: the user decides
+                    return park(
+                        ActionKind.knockout,
+                        r.reason,
+                        "knockout",
+                        {"question": r.questions[0].label},
+                    )
+                if r.action == "stop" or r.button is None:
+                    return await by_hand(r.reason or "no way forward", r.code or "no_way_forward")
+                if r.action == "next":
+                    with timing.step("press button"):
+                        await press_next(page, r)
+                    await _settle(page)
+                    continue
 
-            # r.action == "submit" and nothing on the page is open
-            if not live:
-                msg = f"{len(filled)} fields filled on {n} pages"
+                # r.action == "submit" and nothing on the page is open
+                if not live:
+                    msg = f"{len(filled)} fields filled on {n} pages"
+                    with self.db.begin() as s:
+                        job = s.get_one(Job, info.id)
+                        _event(
+                            s,
+                            job,
+                            f"dry run: {msg}, not submitted",
+                            shots,
+                            "dry_run_agent",
+                            {"fields": len(filled), "pages": n},
+                        )
+                        job.data = {
+                            **job.data,
+                            "dry_run_at": utcnow().isoformat(),
+                            "filled": filled,
+                        }
+                    return Outcome("dry_run", msg, shots)
                 with self.db.begin() as s:
                     job = s.get_one(Job, info.id)
-                    _event(
-                        s,
-                        job,
-                        f"dry run: {msg}, not submitted",
-                        shots,
-                        "dry_run_agent",
-                        {"fields": len(filled), "pages": n},
+                    if not apply_cfg.submit_without_asking and not job.data.get("submit_confirmed"):
+                        message = "ready to submit: check the form and confirm"
+                        _park(
+                            s,
+                            job,
+                            ActionKind.confirm_submit,
+                            message,
+                            [],
+                            filled,
+                            shots[-1:],
+                            "confirm_submit",
+                        )
+                        return Outcome("needs_user", "waiting for your confirmation", shots[-1:])
+                    transition(s, job, JobState.applying, "submitting", code="submitting")
+                submit = await locate(page, r.button.id)
+                await click_submit(page, submit, dry_run=not live)
+                done = str(out_dir / "after_submit.png")
+                seen = await wait_for_confirmation(page, GENERIC_CONFIRMATION)
+                confirmed = seen and not await self._form_again(page)
+                await _shot(page, path=done, full_page=True)
+                proof = [shots[-1], done]
+                if confirmed:
+                    with self.db.begin() as s:
+                        job = s.get_one(Job, info.id)
+                        job.data = {
+                            **job.data,
+                            "applied_at": utcnow().isoformat(),
+                            "filled": filled,
+                        }
+                        transition(
+                            s, job, JobState.applied, "confirmation page seen", proof, "confirmed"
+                        )
+                        if quirks_for(page.url).stored_profile:
+                            msg = "check the profile this site stored: it may keep an older CV"
+                            _event(
+                                s, job, msg, [], "check_stored_profile", {"site": host_of(page.url)}
+                            )
+                    return Outcome("applied", "submitted and confirmed", proof)
+                shots.append(done)
+                if await captcha_shown(page) or await challenge_shown(page):
+                    return park(ActionKind.captcha, CAPTCHA_MSG, "captcha", answers=filled)
+                if errors := await page_errors(page):
+                    detail = "; ".join(errors)[:500]
+                    return park(
+                        ActionKind.validation_error,
+                        detail,
+                        "validation_error",
+                        {"detail": detail},
+                        answers=filled,
                     )
-                    job.data = {**job.data, "dry_run_at": utcnow().isoformat(), "filled": filled}
-                return Outcome("dry_run", msg, shots)
-            with self.db.begin() as s:
-                job = s.get_one(Job, info.id)
-                if not apply_cfg.submit_without_asking and not job.data.get("submit_confirmed"):
-                    message = "ready to submit: check the form and confirm"
-                    _park(
-                        s,
-                        job,
-                        ActionKind.confirm_submit,
-                        message,
-                        [],
-                        filled,
-                        shots[-1:],
-                        "confirm_submit",
-                    )
-                    return Outcome("needs_user", "waiting for your confirmation", shots[-1:])
-                transition(s, job, JobState.applying, "submitting", code="submitting")
-            submit = await locate(page, r.button.id)
-            await click_submit(page, submit, dry_run=not live)
-            done = str(out_dir / "after_submit.png")
-            seen = await wait_for_confirmation(page, GENERIC_CONFIRMATION)
-            confirmed = seen and not await self._form_again(page)
-            await _shot(page, path=done, full_page=True)
-            proof = [shots[-1], done]
-            if confirmed:
-                with self.db.begin() as s:
-                    job = s.get_one(Job, info.id)
-                    job.data = {**job.data, "applied_at": utcnow().isoformat(), "filled": filled}
-                    transition(
-                        s, job, JobState.applied, "confirmation page seen", proof, "confirmed"
-                    )
-                    if quirks_for(page.url).stored_profile:
-                        msg = "check the profile this site stored: it may keep an older CV"
-                        _event(s, job, msg, [], "check_stored_profile", {"site": host_of(page.url)})
-                return Outcome("applied", "submitted and confirmed", proof)
-            shots.append(done)
-            if await captcha_shown(page):
-                return park(ActionKind.captcha, CAPTCHA_MSG, "captcha", answers=filled)
-            if errors := await page_errors(page):
-                detail = "; ".join(errors)[:500]
-                return park(
-                    ActionKind.validation_error,
-                    detail,
-                    "validation_error",
-                    {"detail": detail},
-                    answers=filled,
-                )
-            return fail("no confirmation page after submitting", "no_confirmation")
+                return fail("no confirmation page after submitting", "no_confirmation")
+            except TargetClosedError:
+                if not await reopen():
+                    return fail("the site closed the page while applying", "page_closed")
+                continue
         return await by_hand(f"more than {MAX_AGENT_PAGES} pages", "too_many_pages")
 
     async def _agent_account(

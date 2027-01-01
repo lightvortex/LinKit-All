@@ -11,6 +11,7 @@ from typing import Any
 
 import pymupdf
 import pytest
+from playwright._impl._errors import TargetClosedError
 from playwright.async_api import BrowserContext, Route
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "unit"))
@@ -60,6 +61,11 @@ IFRAME_PAGE = (
     .replace("__HIDDEN__", "about:blank")
 )
 CAPTCHA = FORM.replace("<body>", '<body><iframe title="reCAPTCHA challenge" width=200 height=100>')
+# a bot challenge served with status 200 and no captcha frame: only the wording proves it
+CHALLENGE_PAGE = (
+    "<html><head><title>Just a moment...</title></head>"
+    "<body><p>Verify you are human</p></body></html>"
+)
 
 
 @pytest.fixture
@@ -303,6 +309,51 @@ def test_captcha_parks_captcha(env: dict[str, Any]) -> None:
     assert run(env)["needs_user"] == 1
     assert parked(env).kind == ActionKind.captcha
     assert env["posts"] == []
+
+
+def test_challenge_wording_on_a_200_page_parks_captcha(env: dict[str, Any]) -> None:
+    # route.fulfill serves the page with status 200: is_challenge() would miss it, the wording must not
+    env["state"]["page"] = CHALLENGE_PAGE
+    assert run(env)["needs_user"] == 1
+    assert parked(env).kind == ActionKind.captcha
+    assert env["posts"] == []
+
+
+def close_steps(monkeypatch: pytest.MonkeyPatch, always: bool = False) -> None:
+    """The site closes the page mid-apply: the step() call(s) die with the page, exactly like
+    Indeed closing the listing when it hands the application over to the employer's tab."""
+    real = runner.step
+    first = True
+
+    async def flaky(page: Any, *a: Any, **kw: Any) -> Any:
+        nonlocal first
+        if always or first:
+            first = False
+            await page.close()
+            raise TargetClosedError("Target closed")
+        return await real(page, *a, **kw)
+
+    monkeypatch.setattr(runner, "step", flaky)
+
+
+def test_a_page_the_site_closes_reopens_once_and_the_apply_finishes(
+    env: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    close_steps(monkeypatch)
+    assert run(env)["dry_run"] == 1
+    assert env["state"]["seen"].count(URL) == 2  # the reopened page went back to the form
+    with env["db"].begin() as s:
+        assert s.get_one(Job, env["job"]).data["filled"]["Full name"]["value"] == "Jane Doe"
+
+
+def test_a_site_that_closes_the_page_twice_fails_the_job(
+    env: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    close_steps(monkeypatch, always=True)
+    assert run(env)["failed"] == 1
+    assert state_of(env) == JobState.failed
+    with env["db"]() as s:
+        assert "page_closed" in [e.code for e in s.get_one(Job, env["job"]).events]
 
 
 KNOCKOUT = FORM.replace(
