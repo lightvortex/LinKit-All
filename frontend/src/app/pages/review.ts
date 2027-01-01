@@ -25,9 +25,9 @@ interface Pending {
   ids: number[];
   /** Taken from the "waiting for your OK" list (not the weak-match list), so it counts against the badge until it is sent. */
   review: boolean;
-  /** What the approve-time capture dialog collected: skills to remember and a place. Empty when approving without it. */
+  /** What the approve-time capture dialog collected: skills to remember and the places of the approved jobs. Empty when approving without it. */
   skills: string[];
-  location: string;
+  locations: string[];
   timer: ReturnType<typeof setTimeout>;
 }
 
@@ -180,8 +180,9 @@ const SHORTCUTS: [string, string][] = [
           }
           <label class="mt-3 block text-sm" for="capture-custom">{{ 'review.capture.custom' | t }}</label>
           <input id="capture-custom" class="input w-full" type="text" dir="auto" [placeholder]="'review.capture.customPh' | t" [ngModel]="captureCustom()" (ngModelChange)="captureCustom.set($event)">
-          <label class="mt-3 block text-sm" for="capture-location">{{ 'review.capture.location' | t }}</label>
-          <input id="capture-location" class="input w-full" type="text" dir="auto" [placeholder]="'review.capture.locationPh' | t" [ngModel]="captureLocation()" (ngModelChange)="captureLocation.set($event)">
+          @if (captureLocations().length) {
+            <p class="mt-3 text-sm"><span class="font-medium">{{ 'review.capture.location' | t }}</span> <span class="text-slate-500" dir="auto">{{ captureLocations().join(' · ') }}</span></p>
+          }
           <div class="mt-4 flex flex-wrap justify-end gap-2">
             <button type="button" class="btn" (click)="approveOnly()">{{ 'review.capture.only' | t }}</button>
             <button type="button" class="btn btn-primary" (click)="confirmCapture()">{{ 'review.capture.remember' | t }}</button>
@@ -234,7 +235,8 @@ export class ReviewPage implements OnDestroy {
   protected readonly capture = signal<{ ids: number[]; candidates: string[] } | null>(null);
   protected readonly captureSelected = signal(new Set<string>());
   protected readonly captureCustom = signal('');
-  protected readonly captureLocation = signal('');
+  /** The places of the jobs in the capture dialog, read from the postings themselves (deduped). */
+  protected readonly captureLocations = computed(() => this.capturePlaces(this.capture()?.ids ?? []));
   protected readonly toast = signal('');
   /** The toast follows an approval: it also offers to apply right away. */
   protected readonly offerApply = signal(false);
@@ -303,7 +305,6 @@ export class ReviewPage implements OnDestroy {
     this.capture.set({ ids, candidates });
     this.captureSelected.set(new Set());
     this.captureCustom.set('');
-    this.captureLocation.set('');
   }
 
   /** The skills the AI says are missing plus the requirements the CV does not meet, deduped across the jobs. */
@@ -324,6 +325,16 @@ export class ReviewPage implements OnDestroy {
     return [...seen.values()];
   }
 
+  /** The locations of the given jobs, read from the postings themselves and deduped. */
+  private capturePlaces(ids: number[]): string[] {
+    const seen = new Map<string, string>();
+    for (const id of ids) {
+      const loc = this.jobs().find((j) => j.id === id)?.location.trim();
+      if (loc && !seen.has(loc.toLowerCase())) seen.set(loc.toLowerCase(), loc);
+    }
+    return [...seen.values()];
+  }
+
   protected toggleCapture(skill: string): void {
     this.captureSelected.update((s) => {
       const next = new Set(s);
@@ -332,7 +343,7 @@ export class ReviewPage implements OnDestroy {
     });
   }
 
-  /** Approve with whatever the dialog collected; the server saves the skills to the profile and the place to the search. */
+  /** Approve with whatever the dialog collected; the server saves the skills to the profile and the job places to the search. */
   protected confirmCapture(): void {
     const cap = this.capture();
     if (!cap) return;
@@ -340,7 +351,7 @@ export class ReviewPage implements OnDestroy {
     const custom = this.captureCustom().trim();
     if (custom && !skills.some((s) => s.toLowerCase() === custom.toLowerCase())) skills.push(custom);
     this.capture.set(null);
-    this.queue('approve', cap.ids, skills, this.captureLocation().trim());
+    this.queue('approve', cap.ids, skills, this.captureLocations());
   }
 
   /** Approve without remembering anything extra. */
@@ -356,9 +367,9 @@ export class ReviewPage implements OnDestroy {
   }
 
   /** Hide the jobs now; send the request after 10 seconds unless the user presses Undo. */
-  queue(action: Verb, ids: number[], skills: string[] = [], location = ''): void {
+  queue(action: Verb, ids: number[], skills: string[] = [], locations: string[] = []): void {
     if (!ids.length) return;
-    const batch: Pending = { id: ++this.seq, action, ids, review: this.tab() === 'awaiting_review', skills, location, timer: setTimeout(() => void this.send(batch, false), UNDO_MS) };
+    const batch: Pending = { id: ++this.seq, action, ids, review: this.tab() === 'awaiting_review', skills, locations, timer: setTimeout(() => void this.send(batch, false), UNDO_MS) };
     this.pending.push(batch);
     this.syncPending();
     this.hide(ids, true);
@@ -406,7 +417,7 @@ export class ReviewPage implements OnDestroy {
     this.pending.splice(at, 1);
     clearTimeout(batch.timer);
     if (!this.pending.length) this.toast.set('');
-    const body = { ids: batch.ids, action: batch.action, add_skills: batch.skills, add_location: batch.location };
+    const body = { ids: batch.ids, action: batch.action, add_skills: batch.skills, add_locations: batch.locations };
     try {
       if (keepalive) {
         await apiFetch('/api/jobs/actions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: true });

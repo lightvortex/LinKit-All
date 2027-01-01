@@ -155,7 +155,7 @@ def test_jobs_list_detail_and_review_actions(client: TestClient) -> None:
         "ids": [ids["Mid job"], ids["Ranked job"], 999],
         "action": "approve",
         "add_skills": ["Rust", "python"],
-        "add_location": "Berlin",
+        "add_locations": ["Berlin"],
     }
     r = client.post("/api/jobs/actions", json=body, headers=SAME_ORIGIN).json()
     assert r["done"] == 1 and set(r["errors"]) == {str(ids["Ranked job"]), "999"}
