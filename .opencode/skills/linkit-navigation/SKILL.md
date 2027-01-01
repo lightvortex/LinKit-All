@@ -15,6 +15,18 @@ description: >
 Python package `linkit_all` (CLI `linkit`), Angular frontend, MV3 browser extension.
 Read `CLAUDE.md` first for hard constraints; this skill is the *file* map.
 
+## Deep reference tables (`references/`)
+
+Concrete data baked in so you never scan a big file blind — open the matching doc first:
+
+| File | Contains |
+|---|---|
+| `references/api.md` | Every endpoint + handler line number across all 5 routers (`routes.py`, `assist.py`, `devices.py`, `push.py`, `suggest.py`). |
+| `references/database.md` | All 19 SQLAlchemy tables, enum members with line numbers, and the `ALLOWED` state-machine / park codes. |
+| `references/config-cli.md` | `LINKIT_*` settings, every CLI command + `run <stage>` lines, pipeline stages, 17 prompt templates, source plugin counts, quirks hosts, i18n namespace counts. |
+
+These are snapshots; verify a line number with the grep recipe below if a file shifted.
+
 ## Repo at a glance
 
 ```
@@ -51,7 +63,8 @@ Standalone components, signals; no NgModules. Pages in `pages/`, shared pieces i
   (fetch+WebSocket), **replaced by `net.phone.ts` in the phone build** (angular.json `phone` config → `dist/phone`).
 - `live.ts` — live run state (WS) shared by pages; `remote.ts`/`remote.phone.ts` — phone-mode gating.
 - `types.ts` — shared types incl. `APPLY_STAGES`, `SEARCH_STAGES`, `setupDone`.
-- `i18n.ts` + `i18n/en.ts` (**source of truth**) + `i18n/ar.ts` — keys namespaced `common.*`, `shell.*`, `page.*`; placeholders `{name}`.
+- `i18n.ts` + `i18n/en.ts` (**source of truth**, ~1,594 keys) + `i18n/ar.ts` — keys namespaced by page
+  (`settings.*`, `setup.*`, `live.*`, `welcome.*`, `actions.*`, … plus `common.*`/`shell.*`); placeholders `{name}`. Full namespace counts in `references/config-cli.md`.
 - `pages/`: `welcome.ts`, `home.ts`, `live.ts`, `jobs.ts`, `job-detail.ts`, `review.ts`, `actions.ts` (**972 lines**, Needs-you/Action Center), `report.ts`, `settings/`, `pair.ts`, `needs-you.ts`.
 - `components/`: `golive`, `libreoffice-card`, `ai-connect`, `answer-sheet`, `patch-diff`, `quick-jump`, `vault-gate`, `toast`, `tabs`, `combo`, `chip-select`, `tag-input`, `phone-input`, `place-picker`, `places-list`, `countries`, `privacy`, `key-form`, `email-connect`, `more-menu`, `all-clear`.
 - Build: `cd frontend && npx ng build` → `src/linkit_all/static` (Angular 22 needs Node ≥ 24.15). Phone build: `npm run build:phone`.
@@ -73,6 +86,9 @@ Standalone components, signals; no NgModules. Pages in `pages/`, shared pieces i
 Nav order = `mkdocs.yml`. New UI strings ⇒ update `docs/` + both i18n files.
 
 ## Lookup recipes (don't read whole big files)
+
+> For exact line numbers of API routes, DB tables, CLI commands or prompts, open the matching
+> `references/*.md` first. These grep recipes are for when the code moved since the snapshot.
 
 ```bash
 # API endpoints (routes.py is 2.5k lines — grep the decorator)
@@ -104,8 +120,8 @@ ls src/linkit_all/apply/handlers/   # greenhouse.py lever.py ashby.py base.py
 # AI prompts (all model-facing text)
 ls src/linkit_all/providers/prompts/*.j2
 
-# Frontend: find a UI string / where it's used
-grep -rn "'page\.\|'shell\.\|'common\." frontend/src/app/i18n/en.ts | grep -i <word>
+# Frontend: find a UI string / where it's used (namespaces: settings, setup, live, welcome, actions, common, shell…)
+grep -oE "'[a-z]+\." frontend/src/app/i18n/en.ts | sort | uniq -c | sort -rn
 grep -rn "t('<key>'" frontend/src/app --include='*.ts'
 
 # CLI commands
