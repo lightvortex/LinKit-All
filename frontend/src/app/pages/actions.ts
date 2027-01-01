@@ -80,6 +80,7 @@ const SOURCES: Record<string, string> = {
     <ng-template #ctl let-k="k" let-q="q" let-i="i" let-item="item">
       <label class="label" [attr.for]="'q' + k + '-' + i" dir="auto">
         {{ q.label }} @if (q.required) { <span class="text-rose-600 dark:text-rose-400" [title]="'actions.required' | t">*</span> }
+        @if (q.sensitive || q.category) { <span class="badge tier-mid ms-1 align-middle">{{ 'actions.sensitiveChip' | t }}</span> }
       </label>
       @switch (widget(q)) {
         @case ('textarea') {
@@ -655,7 +656,7 @@ export class ActionsPage {
         ...(Object.keys(remember).length ? { remember } : {}),
       });
       this.draft.update(({ [c.key]: _drop, ...rest }) => rest);
-      this.showToast(this.groupDone(r.resolved, r.still_open));
+      this.showToast(`${this.groupDone(r.resolved, r.still_open)} ${this.i18n.t('fin.answer.saved')}`);
       this.live.changed.update((n) => n + 1);
       void this.shell.refresh();
     } catch (e) {
@@ -958,6 +959,7 @@ export class ActionsPage {
       const remember = decision === 'answer' ? { ...this.keepRemember(a.id, a.questions), ...extra } : {};
       await this.api.post(`/actions/${a.id}`, { decision, answers, ...(Object.keys(remember).length ? { remember } : {}) });
       this.draft.update(({ [a.id]: _drop, ...rest }) => rest);
+      if (decision === 'answer') this.showToast(this.i18n.t('fin.answer.saved')); // the bank save is the confirmation
       // bumping `changed` reloads this list; the shell refresh keeps the nav badge, the tab counts and Home in step
       this.live.changed.update((n) => n + 1);
       void this.shell.refresh();

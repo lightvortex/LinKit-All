@@ -35,7 +35,8 @@ and later applications reuse that session. The app never types for you.
 ## Buttons
 
 - **Save answers and retry** (unknown questions): your answers go into the
-  [answer bank](#answer-bank) as yours, and the job returns to the apply queue.
+  [answer bank](#answer-bank) as yours, a confirmation says so, and the job returns to the apply
+  queue.
 - **Submit application** (ready to submit): confirms the job. The next Apply run submits it.
 - **Retry**: puts the job back in the apply queue unchanged.
 - **Open application page**: opens the posting's apply link in a new tab.
@@ -70,15 +71,17 @@ These categories are **never sent to the AI**:
 - privacy notices and data consent.
 
 They are answered only from your [Application answers](setup.md#5-application-answers), or from
-an earlier answer you typed yourself with almost identical wording. Otherwise they come here,
-marked **Sensitive**. Your answer is stored on your computer only.
+an earlier answer you typed yourself with almost identical wording. Otherwise they come here with
+a **Sensitive** chip beside the question. Your answer is stored on your computer only and reused
+only when the wording is nearly identical.
 
 LinKit All also never picks "Prefer not to say" on its own. You must choose it.
 
 ## Answer bank
 
 Every answer you give here is saved to the **Answer bank** page, where you can read, edit and
-delete it. Answers drafted by the AI are marked `ai`. Editing one changes it to `user`.
+delete it. Questions met during a run join the bank the moment you answer them; there is nothing
+to add by hand. Answers drafted by the AI are marked `ai`. Editing one changes it to `user`.
 Later forms with similar questions reuse the answer, matched by meaning. Sensitive answers are
 reused only when the wording is nearly identical. Answers are grouped as **General**, **Per role**
 (reused for the same job title) or **Per company** (reused for that company only).

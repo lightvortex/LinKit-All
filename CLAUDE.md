@@ -118,7 +118,7 @@ Tailoring happens just before applying, After applied, jobs.outcome (no_reply, r
   signup, then verify via IMAP (code/link by regex, AI fallback). Dry run never touches sign-up; live mode
   creates accounts when needed; the application still waits for confirmation unless 'submit without asking'. Sign in with Google (`apply/google_signin.py`, `apply.google_signin`, opt-in, live only, maintainer): the user signs in to Google by hand once on the `generic` profile; the agent presses the site's button, the account and Continue, never typing Google's password or solving its checks (those park, `google_needed`).
   Sites without a handler (job boards, maintainer): same gate in the agent, vault account `web:<host>`, sign-up via field map + answer engine.
-- Screening questions: answer bank (embedding match; general/per-role/per-company by wording, `assist.scope_of`) -> AI draft from profile (saved) -> Action Center. LinKIt Fill reads labels itself (no form-map AI); what the user types or corrects there joins the bank (never sensitive, secrets, ticks, dates). Sensitive
+- Screening questions: answer bank (embedding match; general/per-role/per-company by wording, `assist.scope_of`) -> AI draft from profile (saved) -> Action Center. LinKIt Fill reads labels itself (no form-map AI); what the user types or corrects there joins the bank (never sensitive, secrets, ticks, dates); answering in Needs you confirms the save (toast) and the bank grows from runs, no manual add. Sensitive
   categories (section 2) never go to the AI; page text, field names and question labels sent to the AI are scrubbed of sensitive answers (profile, filled this run, bank) first (`answers.scrub`);
   come from the profile only (age questions from the date of birth). Sponsorship/work authorization left on "Ask me":
   job country in `authorized_countries` -> no sponsorship/authorized, in `visa_countries` -> sponsorship needed/not authorized, else Action Center.
@@ -143,7 +143,7 @@ Parked: unknown_question, confirm_submit, confirm_email, captcha, validation_err
 two_factor, apply_by_hand, apply_in_browser ("Open in my browser", "I applied"), knockout ("Apply anyway"). Reopen via "Open in app browser" (same browser profile), then Retry. `login_issue` parks group per domain in the Finish view: a per-domain **Sign in** opens the site in the app browser on the profile its applications use, the user signs in by hand once, later applications reuse that session (maintainer 2027-01-01). Notify via
 WebSocket + optional desktop notification. Open questions are grouped and answered once for many; sensitive
 ones group only on exact wording. One-time "always" choices (agreements, notice period, relocation,
-demographics) are saved to the profile. "Rewrite with AI" / "Draft with AI" on free-text answers and the email body (optional wish, Undo; never sensitive).
+demographics) are saved to the profile. A Sensitive chip sits beside sensitive questions. "Rewrite with AI" / "Draft with AI" on free-text answers and the email body (optional wish, Undo; never sensitive).
 ### 5.8 Reports
 Applied / failed / skipped / needs_user per platform and career page, per run and over time;
 funnel (found -> ... -> applied); CSV/PDF export.
