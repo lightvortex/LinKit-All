@@ -37,6 +37,8 @@ _BY_MESSAGE = [
     (r"company is blacklisted", "blacklist", "Company on your blacklist"),
     (r"dealbreaker (['\"])(?P<phrase>.*?)\1: \"(?P<sentence>.*)\"$", "dealbreaker",
      'Says "{phrase}": {sentence}'),
+    (r"requires relocation: \"(?P<sentence>.*)\"$", "relocation",
+     'Requires relocation: "{sentence}"'),
     (r"asks for (?P<years>\S+) years of experience, above your (?P<limit>\d+)", "years",
      "Asks for {years} years of experience, above your {limit}"),
     (r"already in your pipeline for this company", "one_per_company",

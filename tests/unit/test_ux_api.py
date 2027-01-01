@@ -85,6 +85,10 @@ def reason_of(job: Job, event: tuple[str, str | None, dict[str, Any]] | None = N
          {"data": {"salary_max": 20000, "salary_currency": "EGP", "salary_interval": "month"}},
          "salary", "Salary below your floor", {"amount": 20000, "currency": "EGP"}),
         ({"company_blacklist": ["Acme"]}, {}, {}, "blacklist", "Company on your blacklist", {}),
+        ({"skip_requires_relocation": True}, {},
+         {"description": "The role requires you to relocate to the head office."}, "relocation",
+         'Requires relocation: "The role requires you to relocate to the head office."',
+         {"sentence": "The role requires you to relocate to the head office."}),
     ],
 )  # fmt: skip
 def test_reason_for_each_hard_rule(

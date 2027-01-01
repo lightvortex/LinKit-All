@@ -28,6 +28,7 @@ in this order, and the first failure wins.
 | posted date | Older than `posted_within_days` (default 14) is dropped. |
 | `salary_floor_monthly` + `salary_currency` | Minimum monthly pay in one currency (default `EGP`). Only checked when the posting states a salary in that currency; postings in another currency, or with none, are kept (no currency conversion). Hourly, daily, weekly and yearly pay is converted to a month. |
 | `company_blacklist` | Companies you never want. |
+| `skip_requires_relocation` | Off by default. When on, a job whose description states the candidate must relocate is dropped. Postings that only offer a relocation package or support are kept. |
 
 Seniority words are looked up in the title, in this order: intern or trainee; VP, chief or
 executive titles; manager, head of or director; lead, staff, principal or architect; senior;

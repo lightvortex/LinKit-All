@@ -178,6 +178,8 @@ export interface SearchConfig {
     max_years_required: number | null;
     years_action: 'label' | 'drop';
     dealbreakers: string[];
+    /** Drop jobs whose description states the candidate must relocate; offers of relocation support pass. */
+    skip_requires_relocation: boolean;
   };
   trust: TrustSection;
   matching: { ai_max_jobs: number; tier_high: number; tier_mid: number; batch_size: number; auto_apply_low: boolean };

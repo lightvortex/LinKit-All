@@ -25,6 +25,18 @@ _PERIOD = {"year": "year", "yearly": "year", "month": "month", "monthly": "month
            "hour": "hour", "hourly": "hour"}  # fmt: skip
 
 
+# Requirement phrasing only: "must relocate", "must be willing to relocate", "relocation
+# required", "required to relocate", "requires you to relocate". Offer phrasing ("relocation
+# package/support/allowance/benefits") states none of these, so such postings pass untouched.
+_RELOCATE_REQUIRED = re.compile(
+    r"\bmust\s+(?:be\s+(?:willing|able|prepared)\s+to\s+)?relocate\b"
+    r"|\brelocation\s+(?:is\s+)?required\b"
+    r"|\brequired\s+to\s+relocate\b"
+    r"|\brequir\w+\s+(?:you\s+)?to\s+relocate\b",
+    re.I,
+)
+
+
 def seniority(title: str) -> Seniority | None:
     """The level a title states, or None when it names none ("Frontend Developer")."""
     t = title.lower()
@@ -113,6 +125,10 @@ def rule_violation(
         return "company is blacklisted"
     if said := dealbreaker(job.description, f.dealbreakers):
         return f'dealbreaker {said[0]!r}: "{said[1]}"'
+    if f.skip_requires_relocation:
+        found = requires_relocation(f"{job.description}\n{job.location}")
+        if found:
+            return f'requires relocation: "{found}"'
     if f.max_years_required is not None:
         years = years_required(job.description)
         above = years.floor is not None and years.floor > f.max_years_required
@@ -134,4 +150,14 @@ def dealbreaker(description: str, phrases: list[str]) -> tuple[str, str] | None:
         for phrase, needle in wanted:
             if needle in low:
                 return phrase, sentence if len(sentence) <= 220 else f"{sentence[:217]}..."
+    return None
+
+
+def requires_relocation(description: str) -> str | None:
+    """The sentence that asks the candidate to relocate, or None when the text states none.
+    Offer phrasing ("relocation package", "relocation support", "relocation allowance") never
+    matches: only requirement phrasing counts."""
+    for sentence in sentences(description):
+        if _RELOCATE_REQUIRED.search(sentence):
+            return sentence if len(sentence) <= 220 else f"{sentence[:217]}..."
     return None

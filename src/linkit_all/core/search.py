@@ -251,6 +251,7 @@ class FiltersSection(BaseModel):
     max_years_required: int | None = Field(None, ge=0, le=60)
     years_action: Literal["label", "drop"] = "label"  # drop only on a clear overall requirement
     dealbreakers: list[str] = []  # a description sentence containing one filters the job out
+    skip_requires_relocation: bool = False  # drop jobs that state the candidate must relocate
 
     @field_validator("work_modes")
     @classmethod

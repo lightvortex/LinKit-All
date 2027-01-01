@@ -89,6 +89,9 @@ const FALLBACK_CURRENCIES = ['EGP', 'SAR', 'AED', 'QAR', 'KWD', 'BHD', 'OMR', 'J
             }
           </div>
         </app-field>
+        <app-field key="filters.skip_requires_relocation" for="reloc" [check]="true" [label]="'settings.jobs.skipRelocation' | t" [hint]="'settings.jobs.skipRelocationHint' | t">
+          <input id="reloc" type="checkbox" class="mt-1" [checked]="store.cfg.filters.skip_requires_relocation" (change)="store.update('filters.skip_requires_relocation', checked($event))">
+        </app-field>
       </section>
 
       <section class="card space-y-5">
