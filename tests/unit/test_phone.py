@@ -176,7 +176,8 @@ def test_phone_cannot_change_ai_or_turn_on_auto_submit(client: TestClient) -> No
     # a mail server or backup folder of the phone's choosing would leak secrets
     smtp = {**cfg, "email": {**cfg["email"], "smtp_host": "smtp.attacker.example"}}
     assert phone.put("/api/search", smtp).status_code == 403
-    backup = {**cfg, "backup": {**cfg["backup"], "folder": "C:/somewhere"}}
+    # absolute on every platform, so the guard (not the path validator) is what rejects it
+    backup = {**cfg, "backup": {**cfg["backup"], "folder": str(Path.home() / "LinKit-backups")}}
     assert phone.put("/api/search", backup).status_code == 403
     sched = {**cfg, "schedule": {**cfg["schedule"], "enabled": not cfg["schedule"]["enabled"]}}
     assert phone.put("/api/search", sched).status_code == 200  # run options
