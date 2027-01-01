@@ -29,6 +29,11 @@ Properties: `db_path` = data_dir/linkit.db, `log_dir` = data_dir/logs.
 Other data-dir layout: CVs, tailored versions, screenshots, traces, `models/` (embeddings),
 daily DB backups (newest 7), VAPID keys.
 
+Apply/search knobs are not env vars: `core/search.py` `SearchConfig` (one JSON row in the
+`search_config` table, edited in Settings). E.g. `apply.answer_categories` — AI topic-sorting of
+general answer-bank questions (`apply/assist.py` `classify_questions`, same-category lookup floor
+0.85 vs 0.93 base), off by default — and `apply.auto_assisted` (drive ban-risk sites, headed only).
+
 ## CLI — `cli.py` (Typer, entry point `linkit = linkit_all.cli:app`)
 
 Top-level commands:
@@ -60,9 +65,10 @@ Top-level commands:
 `_after_apply` (L229), `finish_run` (L263). Run control (pause/resume/cancel) is `api/runner.py`
 (`RunState` L43, `PipelineRunner` L59, `RunBusy`/`RunBlocked` errors).
 
-## Prompts — `providers/prompts/*.j2` (17 templates)
+## Prompts — `providers/prompts/*.j2` (18 templates)
 
-Score, tailor patch, form-field plan, screening answers, cover body, missing-facts, site recipe.
+Score, tailor patch, form-field plan, screening answers, question categories, cover body,
+missing-facts, site recipe.
 Jinja2; rendered by `providers/` adapters. Never send sensitive answers (scrubbed in `apply/answers/scrub.py`).
 
 ## Bundled offline data — `src/linkit_all/data/`
@@ -83,7 +89,7 @@ ATS URL routing: `sources/ats_detector.py` matches each plugin's `url_patterns` 
 
 ## i18n — `frontend/src/app/i18n/en.ts` (source of truth, ~1,594 keys)
 
-Namespaces by count: settings 239, setup 180, live 136, welcome 93, park 80, detail 70,
+Namespaces by count: settings 243, setup 180, live 136, welcome 93, park 80, detail 70,
 actions 60, report 57, trust 50, fin 43, golive 42, review 41, jobs 40, shell 36, src 29,
 common 29, answers 27, smart 24, vault 23, home 23, phone 22, gigs 21, source 20, sheet 20,
 reason 19, ans 18, free 17, lo 13, ai 13, posted 11, run 10, pair 9, privacy 8, places 7,

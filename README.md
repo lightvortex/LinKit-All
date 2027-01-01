@@ -74,7 +74,7 @@ uv run linkit
 1. **Finds jobs** on 295 sources: public job APIs of Greenhouse, Lever, Ashby, Workday and 100+ other applicant tracking systems, LinkedIn, Indeed and Glassdoor listings, regional boards, any careers page you list.
 2. **Ranks them** against your CV and preferences. Ranking runs locally and costs no AI calls. An offline check flags scam and ghost jobs.
 3. **Tailors your CV** for each job (AI resume tailoring with word-level edits). Layout and style are left alone.
-4. **Applies for you**, including on sites that need an account first. Questions it should not guess wait for you.
+4. **Applies for you**, including on sites that need an account first. Questions it should not guess wait for you. Answers you give are kept in an answer bank and reused for similar questions; with **Reuse answers for similar questions** on (Settings > Applying), general questions are grouped into topics, so a saved answer covers a similar question in the same topic without another AI call.
 5. **Shows it all** in a local web page: a live view of the run, jobs to review, a "Needs you" list, and a results report.
 6. **Goes with you on your phone.** Scan one QR code to pair, then start and pause runs, approve jobs and answer questions from your phone. It is a web app (Android and iPhone, no app store, no account), connected to your PC end-to-end encrypted, and off until you turn it on: [On your phone](https://linkit-all.github.io/docs/phone/).
 

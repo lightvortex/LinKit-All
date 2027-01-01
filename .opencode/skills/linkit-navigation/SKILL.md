@@ -23,7 +23,7 @@ Concrete data baked in so you never scan a big file blind — open the matching 
 |---|---|
 | `references/api.md` | Every endpoint + handler line number across all 5 routers (`routes.py`, `assist.py`, `devices.py`, `push.py`, `suggest.py`). |
 | `references/database.md` | All 19 SQLAlchemy tables, enum members with line numbers, and the `ALLOWED` state-machine / park codes. |
-| `references/config-cli.md` | `LINKIT_*` settings, every CLI command + `run <stage>` lines, pipeline stages, 17 prompt templates, source plugin counts, quirks hosts, i18n namespace counts. |
+| `references/config-cli.md` | `LINKIT_*` settings, every CLI command + `run <stage>` lines, pipeline stages, 18 prompt templates, source plugin counts, quirks hosts, i18n namespace counts. |
 
 These are snapshots; verify a line number with the grep recipe below if a file shifted.
 
@@ -46,7 +46,7 @@ pyproject.toml       hatchling; entry point linkit = linkit_all.cli:app
 |---|---|---|
 | `api/` | FastAPI routers | `routes.py` (**2.5k lines**, prefix `/api`, all REST+WS), `app.py` (mounts 5 routers), `runner.py` (run control), `assist.py` (extension fill/email), `devices.py`+`tunnel.py`+`push.py` (phone), `security.py`, `events.py`, `suggest.py` |
 | `core/` | config, DB, state machine | `models.py` (SQLAlchemy `Mapped` models), `state.py` (the `ALLOWED` transition dict — single source of truth), `config.py` (pydantic-settings, env prefix `LINKIT_`), `db.py`, `scheduler.py`, `runs.py`, `profile.py`, `presets.py`, `infer.py`, `names.py`, `places.py`, `geo.py`, `sponsors.py`, `fx.py`, `backup.py`, `tools.py` (browser_path), `chrome.py`, `search.py`, `sightings.py`, `log.py` (redaction), `migrations/versions/` (Alembic) |
-| `providers/` | LLM adapters | `base.py` (`LLMProvider.complete(prompt, schema)`), `codex_cli.py`, `claude_cli.py`, `litellm_api.py`, `free.py`, `prompts/*.j2` (17 Jinja prompts) |
+| `providers/` | LLM adapters | `base.py` (`LLMProvider.complete(prompt, schema)`), `codex_cli.py`, `claude_cli.py`, `litellm_api.py`, `free.py`, `prompts/*.j2` (18 Jinja prompts) |
 | `sources/` | discovery plugins | `__init__.py` (**registry docs — read first**), `base.py` (`Source`), `ats_detector.py`, `common.py`, `parsing.py`, `tasks.py`, `http.py`, `browser_extract.py`, `jsonld.py`, `careers.py`, `posts.py`, `telegram.py`, `manual.py`, `health.py`, `liveness.py`, `store.py`, `resolve.py`, `runner.py`, `discovery.py`, `jobspy_sites.py`, `labels.py`, `text.py`; subpackages `ats/` (~130 vendor plugins), `aggregators/` (~60), `boards/` (~26), `companies/` (~57), `gigs/` (7), `linkedin_posts/` (5) |
 | `matching/` | rules, rank, score, trust | `rules.py` (hard filters), `rank.py` (cosine+skills), `score.py` (AI batch), `reasons.py`, `facts.py`, `trash.py`, `audit.py`, `years.py`, `deadline.py`, `gigs.py`, `trust/` + `trust_stage.py` (scam/ghost) |
 | `tailor/` | CV patching | `pipeline.py`, `patches.py`, `docx/segments.py`, `latex/`, `render/libreoffice.py`+`latex.py`, `verify/facts.py`+`layout.py` |
@@ -163,7 +163,7 @@ grep -n '"' src/linkit_all/apply/quirks.py | head -30
 | State/tier change | `core/state.py` + `core/models.py` + migration in `core/migrations/versions/` |
 | Scoring/filter rules | `matching/rules.py`, `matching/score.py`, `matching/trust/` |
 | CV tailoring logic | `tailor/patches.py` → `tailor/docx/` → `tailor/verify/` |
-| Screening questions/answers | `apply/answers.py` (+ `answers/scrub`), answer bank in DB |
+| Screening questions/answers | `apply/answers.py` (+ `answers/scrub`), answer bank in DB; topic classify + category lookup in `apply/assist.py` (`CATEGORIES`, `classify_questions`, `lookup`) |
 | Email applications | `apply/email_apply.py`, `apply/email_send/`, `apply/email_verify/` |
 | Phone features | `api/devices.py`, `api/tunnel.py`, `frontend/src/app/net.phone.ts`, `docs/phone.md` |
 | Doctor/setup checks | `cli.py` (`doctor`) + `core/tools.py` + `core/lo_install.py` |

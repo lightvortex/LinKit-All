@@ -152,7 +152,10 @@ For every field, in this order:
 3. The **answer bank**: answers you gave before, matched by meaning. Each answer is **General**,
    **Per role** or **Per company**, decided from the question's wording. "Why do you want to work
    here?" is kept per company and "Why are you a good fit for this role?" per role, so an answer
-   written for one company is never sent to another.
+   written for one company is never sent to another. With **Reuse answers for similar questions**
+   on (Settings > Applying, off by default), general questions also get an AI-defined topic and
+   subtopic when saved, and a similar question in the same topic can reuse the saved answer at a
+   lower similarity bar. Your own words are never overwritten.
 4. An **AI draft** written from your CV and non-sensitive profile facts. These are saved to the
    answer bank marked as AI, so you can edit them on the **Answer bank** page.
 5. If a required question is still open, the job is parked for you.

@@ -30,7 +30,7 @@ adding an enum member needs no migration. `Base.type_annotation_map` maps `dict[
 | `action_items` (L~350) | job_id FK, kind (ActionKind), status (ActionStatus), question, answer, group_key, screenshot paths, created_at |
 | `profile` (single row) | name, email, phone, location, authorized_countries, visa_countries, notice_period, salary, etc. |
 | `locked_facts` | employers, titles, degrees, schools — immutable CV facts |
-| `answer_bank` | wording, answer, scope (general/per-role/per-company), embedding; never sensitive |
+| `answer_bank` | wording, answer, scope (general/per-role/per-company), category+subcategory (AI topic of general questions, opt-in `apply.answer_categories`), embedding; never sensitive |
 | `vault_entries` | host, login, encrypted secret (AES-GCM), created_at |
 | `boards` | discovered board metadata (Common Crawl / find-board) |
 | `devices` | phone iroh key, token, relay, last_seen |
