@@ -125,7 +125,7 @@ def rule_violation(
         return "company is blacklisted"
     if said := dealbreaker(job.description, f.dealbreakers):
         return f'dealbreaker {said[0]!r}: "{said[1]}"'
-    if f.skip_requires_relocation:
+    if f.relocation_action == "drop":
         found = requires_relocation(f"{job.description}\n{job.location}")
         if found:
             return f'requires relocation: "{found}"'

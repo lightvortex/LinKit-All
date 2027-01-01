@@ -89,8 +89,11 @@ const FALLBACK_CURRENCIES = ['EGP', 'SAR', 'AED', 'QAR', 'KWD', 'BHD', 'OMR', 'J
             }
           </div>
         </app-field>
-        <app-field key="filters.skip_requires_relocation" for="reloc" [check]="true" [label]="'settings.jobs.skipRelocation' | t" [hint]="'settings.jobs.skipRelocationHint' | t">
-          <input id="reloc" type="checkbox" class="mt-1" [checked]="store.cfg.filters.skip_requires_relocation" (change)="store.update('filters.skip_requires_relocation', checked($event))">
+        <app-field key="filters.relocation_action" for="reloc" [label]="'settings.jobs.relocationAction' | t" [hint]="'settings.jobs.relocationActionHint' | t">
+          <select id="reloc" class="input !w-auto" (change)="store.update('filters.relocation_action', val($event))">
+            <option value="allow" [selected]="store.cfg.filters.relocation_action !== 'drop'">{{ 'settings.jobs.relocationAction.allow' | t }}</option>
+            <option value="drop" [selected]="store.cfg.filters.relocation_action === 'drop'">{{ 'settings.jobs.relocationAction.drop' | t }}</option>
+          </select>
         </app-field>
       </section>
 

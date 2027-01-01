@@ -251,7 +251,20 @@ class FiltersSection(BaseModel):
     max_years_required: int | None = Field(None, ge=0, le=60)
     years_action: Literal["label", "drop"] = "label"  # drop only on a clear overall requirement
     dealbreakers: list[str] = []  # a description sentence containing one filters the job out
-    skip_requires_relocation: bool = False  # drop jobs that state the candidate must relocate
+    # Postings that state the candidate must relocate (matching/rules.py): allow keeps them, drop
+    # filters them out. Postings that only offer a relocation package or support always pass.
+    relocation_action: Literal["allow", "drop"] = "allow"
+
+    @model_validator(mode="before")
+    @classmethod
+    def _relocation_from_legacy(cls, data: Any) -> Any:
+        """Old configs: the skip_requires_relocation toggle becomes relocation_action."""
+        if isinstance(data, dict) and "skip_requires_relocation" in data:
+            data = dict(data)
+            legacy = data.pop("skip_requires_relocation")
+            if "relocation_action" not in data and isinstance(legacy, bool):
+                data["relocation_action"] = "drop" if legacy else "allow"
+        return data
 
     @field_validator("work_modes")
     @classmethod
