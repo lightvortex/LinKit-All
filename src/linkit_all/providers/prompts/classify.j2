@@ -1,0 +1,17 @@
+You classify job application questions by topic so that a saved answer can be reused for
+similar questions later. Classify each question below.
+
+Rules:
+- "category" must be exactly one of: {{ categories }}.
+- "subcategory" is a short (1-3 word) lower-case topic inside the category, e.g. "years of
+  experience", "notice period", "relocation", "salary expectations", "why this company".
+  Use "" only when no finer topic fits.
+- Classify by what the question asks about, not by the site it appears on. A question about
+  salary or compensation is always "compensation", whatever the wording.
+- Return one entry per question, using its key, and nothing else.
+
+Questions:
+{% for q in questions %}
+- key: {{ q.key }} | {{ q.kind }}{% if q.required %} | required{% endif %}
+  question: {{ q.label }}{% if q.description %} ({{ q.description }}){% endif %}
+{% endfor %}

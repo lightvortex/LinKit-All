@@ -317,6 +317,9 @@ class AnswerEntry(Base):
     # "general", or only for one "role" / "company" (named in scope_name)
     scope: Mapped[str] = mapped_column(String(8), default="general", server_default="general")
     scope_name: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # AI-defined topic of a general question (fixed list) and its finer topic; empty = uncategorised
+    category: Mapped[str | None] = mapped_column(String(32))
+    subcategory: Mapped[str | None] = mapped_column(String(64))
     uses: Mapped[int] = mapped_column(default=0)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)

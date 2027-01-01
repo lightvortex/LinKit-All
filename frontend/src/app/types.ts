@@ -241,6 +241,8 @@ export interface ApplySection {
   headless: boolean;
   /** opt-in: auto-apply drives the assisted hosts too (headed mode only) */
   auto_assisted: boolean;
+  /** opt-in: AI categorises general questions; same-topic paraphrases reuse saved answers */
+  answer_categories: boolean;
   min_pause_s: number;
   max_pause_s: number;
   parallel_sites: number;

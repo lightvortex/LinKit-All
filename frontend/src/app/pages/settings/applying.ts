@@ -121,6 +121,9 @@ const MODE = 'rounded-lg border p-3 text-start text-sm focus-visible:outline-2 f
         <app-field key="apply.auto_assisted" for="auto-assisted" [check]="true" [label]="'settings.apply.autoAssisted' | t" [hint]="'settings.apply.autoAssistedHint' | t">
           <input id="auto-assisted" type="checkbox" class="mt-1" [checked]="store.cfg.apply.auto_assisted" (change)="store.update('apply.auto_assisted', checked($event))">
         </app-field>
+        <app-field key="apply.answer_categories" for="answer-categories" [check]="true" [label]="'settings.apply.answerCategories' | t" [hint]="'settings.apply.answerCategoriesHint' | t">
+          <input id="answer-categories" type="checkbox" class="mt-1" [checked]="store.cfg.apply.answer_categories" (change)="store.update('apply.answer_categories', checked($event))">
+        </app-field>
         <app-field key="apply.generic_agent" for="agent" [check]="true" [label]="'settings.apply.agent' | t" [hint]="'settings.apply.agentHint' | t">
           <input id="agent" type="checkbox" class="mt-1" [checked]="store.cfg.apply.generic_agent" (change)="store.update('apply.generic_agent', checked($event))">
         </app-field>

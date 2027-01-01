@@ -513,6 +513,7 @@ async def step(
     dry_run: bool = True,
     password: str | None = None,
     knockout_ok: bool = False,
+    categories: bool = False,
 ) -> StepResult:
     """One page: snapshot -> map -> answer -> fill -> re-check. Never clicks anything;
     `result.button` is what the caller may press (`press_next`, or `click_submit`).
@@ -570,7 +571,9 @@ async def step(
     if hits:
         asked = [h.question for h in hits]
         return StepResult(fmap.page_kind, "stop", None, hits[0].reason, asked, code="knockout")
-    r = await answer_questions(questions, ctx, bank, provider, cv, profile, job, out_dir)
+    r = await answer_questions(
+        questions, ctx, bank, provider, cv, profile, job, out_dir, categories=categories
+    )
     remember_secrets(ctx.answers, questions, r.answers)
     failed = await fill_page(page, questions, r.answers)
     for c in controls:
@@ -589,7 +592,9 @@ async def step(
         if not knockout_ok and (hits := knockout.find(new, ctx, cv, job.get("description", ""))):
             asked = [h.question for h in hits]
             return StepResult(fmap.page_kind, "stop", None, hits[0].reason, asked, code="knockout")
-        more = await answer_questions(new, ctx, bank, provider, cv, profile, job, out_dir)
+        more = await answer_questions(
+            new, ctx, bank, provider, cv, profile, job, out_dir, categories=categories
+        )
         remember_secrets(ctx.answers, new, more.answers)
         failed.update(await fill_page(page, new, more.answers))
         questions = [*questions, *new]

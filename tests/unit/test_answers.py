@@ -3,11 +3,14 @@
 
 import asyncio
 import json
+import math
 import re
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
+from sqlalchemy import select
 from test_matching import fake_embed
 
 from linkit_all.apply.answers import (
@@ -19,8 +22,9 @@ from linkit_all.apply.answers import (
     sensitive_category,
     standard_answer,
 )  # fmt: skip
-from linkit_all.apply.assist import AnswerBank, answer_questions
+from linkit_all.apply.assist import AnswerBank, answer_questions, classify_questions
 from linkit_all.core.db import init_db
+from linkit_all.core.models import AnswerEntry
 from linkit_all.providers.base import LLMProvider
 
 AUTH = Question(
@@ -217,20 +221,62 @@ def test_standard_fields_files_and_defaults() -> None:
                          "q6": ["LinkedIn"], "q7": "5-7"}  # fmt: skip
 
 
+CAT_HINTS = (  # how FakeAI picks a category from the question wording
+    ("experience", "experience"),
+    ("salary", "compensation"),
+    ("compensation", "compensation"),
+    ("relocat", "logistics"),
+    ("notice", "logistics"),
+    ("start", "availability"),
+    ("available", "availability"),
+    ("education", "education"),
+    ("degree", "education"),
+)
+
+
 class FakeAI(LLMProvider):
     name = "fake"
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        known: dict[str, str] | None = None,
+        cats: dict[str, tuple[str, str]] | None = None,
+        fail_classify: bool = False,
+    ) -> None:
         super().__init__("fake")
         self.calls: list[str] = []
+        self.known = known or {}
+        self.cats = cats  # explicit per-key category; None = derived from the question wording
+        self.fail_classify = fail_classify
 
     async def _call(self, prompt: str) -> str:
         self.calls.append(prompt)
         if "cover letter" in prompt.lower() and "Write a short" in prompt:
             return json.dumps({"text": "Dear Hiring Team,\nI build Python services.\nJane"})
         keys = re.findall(r"- key: (\w+)", prompt)
-        answers = [{"key": k, "known": k == "q9", "answer": "Your APIs match my Python work." if k == "q9" else None}
-                   for k in keys]  # fmt: skip
+        if "You classify job application questions" in prompt:
+            if self.fail_classify:
+                raise RuntimeError("classify down")
+            items = []
+            for key, label in re.findall(r"- key: (\w+).*\n\s+question: (.*)", prompt):
+                cat = None
+                if self.cats and key in self.cats:
+                    cat, sub = self.cats[key]
+                else:
+                    sub = ""
+                    cat = next((c for hint, c in CAT_HINTS if hint in label.lower()), "other")
+                items.append({"key": key, "category": cat, "subcategory": sub})
+            return json.dumps({"items": items})
+        answers = []
+        for k in keys:
+            if k in self.known:
+                answers.append({"key": k, "known": True, "answer": self.known[k]})
+            elif k == "q9":
+                answers.append(
+                    {"key": k, "known": True, "answer": "Your APIs match my Python work."}
+                )
+            else:
+                answers.append({"key": k, "known": False, "answer": None})
         return json.dumps({"answers": answers})
 
 
@@ -253,6 +299,90 @@ def test_answer_questions_bank_then_ai(tmp_path: Path) -> None:
     r = run()
     assert r.sources["q9"] == "bank"  # the AI draft was saved and reused
     assert not any("- key: q9" in p for p in ai.calls)
+
+
+# --- answer categories: same-topic paraphrases reuse a saved answer at a lower bar -----------
+
+DOCKER = Question("qexp", "How comfortable are you with Docker?", "text")
+DOCKER_ENTRY = "How experienced are you with Docker?"  # cosine 0.89 with DOCKER: between the bars
+
+
+def controlled_embed(texts: list[str]) -> np.ndarray[Any, np.dtype[np.float64]]:
+    """Fixed unit vectors, so the two Docker questions sit at cosine 0.89 — below the base
+    MATCH (0.93), above MATCH_CATEGORY (0.85): the category shortcut is what makes them match."""
+    vecs = {
+        DOCKER_ENTRY: np.array([1.0, 0.0]),
+        DOCKER.label: np.array([0.89, math.sqrt(1 - 0.89 * 0.89)]),
+    }
+    return np.array([vecs[t] for t in texts])
+
+
+def _bank_with_entry(tmp_path: Path, category: str | None) -> AnswerBank:
+    db = init_db(tmp_path / "t.db")
+    bank = AnswerBank(db, controlled_embed)
+    bank.save(DOCKER_ENTRY, "Comfortable: use it daily", "user", category=category)
+    return bank
+
+
+def _run_one(tmp_path: Path, bank: AnswerBank, ai: FakeAI, categories: bool) -> Any:
+    return asyncio.run(answer_questions(
+        [DOCKER], ctx(), bank, ai, "CV text", "profile", {"title": "Dev", "company": "Acme"},
+        tmp_path, categories=categories))  # fmt: skip
+
+
+def test_same_category_reuses_the_answer_without_an_answer_call(tmp_path: Path) -> None:
+    bank = _bank_with_entry(tmp_path, "skills")
+    ai = FakeAI(cats={"qexp": ("skills", "")})
+    r = _run_one(tmp_path, bank, ai, categories=True)
+    assert r.answers["qexp"] == "Comfortable: use it daily" and r.sources["qexp"] == "bank"
+    assert any("You classify job application questions" in p for p in ai.calls)
+    # the question never reached the answer prompt: only the classify call names it
+    assert not any("- key: qexp" in p for p in ai.calls if "You classify" not in p)
+
+
+def test_different_category_is_not_reused(tmp_path: Path) -> None:
+    bank = _bank_with_entry(tmp_path, "availability")  # wording matches, topic does not
+    ai = FakeAI(cats={"qexp": ("skills", "")}, known={"qexp": "Daily Docker user"})
+    r = _run_one(tmp_path, bank, ai, categories=True)
+    assert r.answers["qexp"] == "Daily Docker user" and r.sources["qexp"] == "ai"
+    with bank.db() as s:  # the user's own entry keeps its words and its topic
+        e = next(s.scalars(select(AnswerEntry)))
+        assert (e.answer, e.category) == ("Comfortable: use it daily", "availability")
+
+
+def test_uncategorised_entry_still_needs_the_base_similarity(tmp_path: Path) -> None:
+    bank = _bank_with_entry(tmp_path, None)  # saved before categories existed
+    ai = FakeAI(cats={"qexp": ("skills", "")}, known={"qexp": "Daily Docker user"})
+    r = _run_one(tmp_path, bank, ai, categories=True)
+    assert r.sources["qexp"] == "ai"  # 0.89 < 0.93: an uncategorised entry cannot be vouched for
+
+
+def test_categories_flag_off_never_classifies(tmp_path: Path) -> None:
+    bank = _bank_with_entry(tmp_path, "skills")
+    ai = FakeAI(cats={"qexp": ("skills", "")}, known={"qexp": "Daily Docker user"})
+    r = _run_one(tmp_path, bank, ai, categories=False)
+    assert not any("You classify job application questions" in p for p in ai.calls)
+    assert r.sources["qexp"] == "ai"  # without the shortcut 0.89 misses the base bar
+
+
+def test_unknown_category_falls_back_to_other() -> None:
+    ai = FakeAI(cats={"qexp": ("Weird Topic!", "  Sub   Topic ")})
+    out = asyncio.run(classify_questions(ai, [DOCKER]))
+    assert out == {"qexp": ("other", "sub topic")}
+
+
+def test_a_categorised_save_fills_the_gap_and_keeps_the_user_words(tmp_path: Path) -> None:
+    db = init_db(tmp_path / "t.db")
+    bank = AnswerBank(db, fake_embed)
+    bank.save(DOCKER_ENTRY, "draft one", "ai")
+    bank.save(DOCKER_ENTRY, "draft two", "ai", category="skills", subcategory="containers")
+    bank.save(DOCKER_ENTRY, "my own words", "user", category="availability")
+    with db() as s:
+        entries = list(s.scalars(select(AnswerEntry)))
+    assert len(entries) == 1
+    e = entries[0]
+    assert (e.answer, e.source) == ("my own words", "user")  # the user's words always win
+    assert (e.category, e.subcategory) == ("skills", "containers")  # first categorisation stays
 
 
 # --- found by the real-site scorecard: asked as a sentence, or for the dialling code --------

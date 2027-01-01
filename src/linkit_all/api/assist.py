@@ -316,9 +316,15 @@ async def plan(
     bank = AnswerBank(db, await _get_embedder(settings))
     args = (cv_text(profile), profile_summary(ctx), brief, out_dir)
     try:
-        r = await answer_questions(questions, ctx, bank, provider, *args, ai_optional=body.fill_all)
+        r = await answer_questions(
+            questions, ctx, bank, provider, *args,
+            ai_optional=body.fill_all, categories=cfg.apply.answer_categories,
+        )  # fmt: skip
     except UsageLimitError:  # out of AI for now: the recorded answers still count
-        r = await answer_questions(questions, ctx, bank, None, *args, ai_optional=body.fill_all)
+        r = await answer_questions(
+            questions, ctx, bank, None, *args,
+            ai_optional=body.fill_all, categories=cfg.apply.answer_categories,
+        )  # fmt: skip
     kinds = {q.key: q.kind for q in questions}
     fill = {k: ("cv" if kinds.get(k) == "file" else v) for k, v in r.answers.items()}
     return {

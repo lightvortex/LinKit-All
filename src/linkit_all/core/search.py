@@ -308,6 +308,9 @@ class ApplySection(BaseModel):
     # sites ban, so headless runs keep waiting in Needs you. Log in once per site; the session
     # lives in the site's persistent profile and is reused by later applications.
     auto_assisted: bool = False
+    # opt-in: AI gives each general question a category (and subcategory) when saving it, and a
+    # similar question in the same category reuses the saved answer at a lower similarity bar
+    answer_categories: bool = False
     email_daily_cap: int = Field(15, ge=1, le=100)  # live application emails per day
     followup_days: int = Field(7, ge=3, le=60)  # one follow-up after this many days of silence
     # None = not decided yet, True = tailor the CV per job (needs LibreOffice), False = send

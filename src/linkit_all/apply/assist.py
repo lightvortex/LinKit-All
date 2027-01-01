@@ -35,6 +35,22 @@ from linkit_all.tailor.patches import has_arabic
 
 MATCH = 0.93  # paraphrase similarity needed to reuse a saved answer
 MATCH_SENSITIVE = 0.97  # sensitive questions: near-identical wording, the user's own answers only
+MATCH_CATEGORY = 0.85  # same AI category: similar enough wording is reused without a new AI call
+
+# The fixed topic list the AI picks from when categorising a general question (classify.j2).
+# Fixed on purpose: a category only helps reuse if every run names it the same way.
+CATEGORIES = (
+    "experience",
+    "skills",
+    "education",
+    "availability",
+    "compensation",
+    "logistics",
+    "motivation",
+    "personal",
+    "legal",
+    "other",
+)
 
 
 class Scope(NamedTuple):
@@ -118,17 +134,33 @@ class AnswerBank:
             self._vecs = self.embed([e.question for e in self._entries]) if self._entries else None
         return self._entries
 
-    def lookup(self, q: Question, sensitive: bool = False, scope: Scope = GENERAL) -> Any:
+    def lookup(
+        self,
+        q: Question,
+        sensitive: bool = False,
+        scope: Scope = GENERAL,
+        category: str | None = None,
+    ) -> Any:
         entries = self._load()
         if not entries or self._vecs is None:
             return None
         assert self.embed is not None  # _load checked  # noqa: S101
         sims = self._vecs @ self.embed([q.label])[0]
+        base = MATCH_SENSITIVE if sensitive else MATCH
+        floor = min(base, MATCH_CATEGORY) if category and not sensitive else base
         for i in np.argsort(-sims):
-            if sims[i] < (MATCH_SENSITIVE if sensitive else MATCH):
+            if sims[i] < floor:
                 break
             entry = entries[i]
             if (sensitive and entry.source != "user") or not _same_scope(entry, scope):
+                continue
+            threshold = base
+            if category and not sensitive:
+                if entry.category and entry.category != category:
+                    continue  # a different topic: the wording may match but the answer would not
+                threshold = MATCH_CATEGORY if entry.category else base
+                # same topic: paraphrases count; an uncategorised entry cannot be vouched for
+            if sims[i] < threshold:
                 continue
             if (value := _fit(q, entry.answer)) is not None:
                 with self.db.begin() as s:
@@ -144,6 +176,8 @@ class AnswerBank:
         sensitive: bool = False,
         session: Session | None = None,
         scope: Scope = GENERAL,
+        category: str | None = None,
+        subcategory: str | None = None,
     ) -> None:
         """Save in `session` when given (the caller commits), else in a transaction of its own."""
         if not keepable(scope):
@@ -151,7 +185,7 @@ class AnswerBank:
         key = " ".join(question.lower().split())
         if session is None:
             with self.db.begin() as s:
-                self.save(question, answer, source, sensitive, s, scope)
+                self.save(question, answer, source, sensitive, s, scope, category, subcategory)
             return
         existing = next(
             (
@@ -170,10 +204,14 @@ class AnswerBank:
                     sensitive=sensitive,
                     scope=scope.kind,
                     scope_name=scope.name,
+                    category=category,
+                    subcategory=subcategory,
                 )
             )
         elif source == "user" or existing.source == "ai":  # never overwrite the user's words
             existing.answer, existing.source = answer, source
+            if not existing.category and category:  # a later categorised save fills the gap
+                existing.category, existing.subcategory = category, subcategory
         self._entries = None
 
 
@@ -220,6 +258,43 @@ class Draft(BaseModel):
 
 class Drafts(BaseModel):
     answers: list[Draft]
+
+
+class CategoryItem(BaseModel):
+    key: str
+    category: str
+    subcategory: str = ""
+
+
+class Categories(BaseModel):
+    items: list[CategoryItem]
+
+
+async def classify_questions(
+    provider: LLMProvider, questions: list[Question]
+) -> dict[str, tuple[str, str]]:
+    """One batched call: a fixed-list category and a short subcategory per general question.
+    Unknown categories fall back to "other"; a failed call is the caller's problem to swallow."""
+    if not questions:
+        return {}
+    shown = [
+        replace(
+            q,
+            label=scrub(q.label, secrets_seen, 4),
+            description=scrub(q.description, secrets_seen, 4),
+        )
+        for q in questions
+    ]
+    prompt = render("classify.j2", questions=shown, categories=", ".join(CATEGORIES))
+    result = await provider.complete(prompt, Categories)
+    out: dict[str, tuple[str, str]] = {}
+    for item in result.items:
+        category = item.category.strip().lower()
+        if category not in CATEGORIES:
+            category = "other"
+        subcategory = " ".join(item.subcategory.strip().lower().split())[:64]
+        out[item.key] = (category, subcategory)
+    return out
 
 
 class CoverLetter(BaseModel):
@@ -338,14 +413,26 @@ async def answer_questions(
     out_dir: Path,
     *,
     ai_optional: bool = True,
+    categories: bool = False,
 ) -> Resolution:
     """Full resolution; anything required and still unanswered ends in `missing`. `ai_optional`
     False: the AI is asked only for required questions and open text boxes (when nothing has
-    told the fields of a page apart, an optional box may be anything)."""
+    told the fields of a page apart, an optional box may be anything). `categories`: general
+    questions get an AI category, and a saved answer in the same category is reused at a lower
+    similarity bar (fewer AI calls)."""
     with timing.step("answer questions"):
         timing.note(f"{len(questions)} questions")
         return await _answer_questions(
-            questions, ctx, bank, provider, cv, profile, job, out_dir, ai_optional=ai_optional
+            questions,
+            ctx,
+            bank,
+            provider,
+            cv,
+            profile,
+            job,
+            out_dir,
+            ai_optional=ai_optional,
+            categories=categories,
         )
 
 
@@ -360,6 +447,7 @@ async def _answer_questions(
     out_dir: Path,
     *,
     ai_optional: bool,
+    categories: bool,
 ) -> Resolution:
     letter, letter_arabic = "", False
     if provider is not None and any(is_cover_letter(q) for q in questions):
@@ -387,10 +475,25 @@ async def _answer_questions(
     scopes = {
         q.key: scope_of(q.label, job.get("title", ""), job.get("company", "")) for q in r.pending
     }
+    cat_map: dict[str, tuple[str, str]] = {}  # key -> (category, subcategory), general scope only
+    if categories and provider is not None:
+        general = [
+            q for q in r.pending if scopes[q.key] == GENERAL and not is_cover_letter(q)
+        ]  # fmt: skip
+        if general:
+            try:
+                cat_map = await classify_questions(provider, general)
+            except UsageLimitError:
+                raise  # pause the run; the job is retried later instead of parked
+            except Exception as e:  # categorisation is an optimisation: never lose the application
+                logger.bind(code="classify_failed", params={"error": type(e).__name__}).warning(
+                    "question categorization failed: {}", e
+                )
     for q in r.pending:
+        category = cat_map.get(q.key, ("", ""))[0] or None
         if is_cover_letter(q) and q.kind == "textarea" and letter:
             r.answers[q.key], r.sources[q.key] = letter, "ai"
-        elif (value := bank.lookup(q, scope=scopes[q.key])) is not None:
+        elif (value := bank.lookup(q, scope=scopes[q.key], category=category)) is not None:
             r.answers[q.key], r.sources[q.key] = value, "bank"
         elif letter_arabic and is_cover_letter(q):
             if q.required:
@@ -410,7 +513,15 @@ async def _answer_questions(
         for q in for_ai:
             if q.key in drafted:
                 r.answers[q.key], r.sources[q.key] = drafted[q.key], "ai"
-                bank.save(q.label, drafted[q.key], "ai", scope=scopes[q.key])
+                cat, subcat = cat_map.get(q.key, ("", ""))
+                bank.save(
+                    q.label,
+                    drafted[q.key],
+                    "ai",
+                    scope=scopes[q.key],
+                    category=cat or None,
+                    subcategory=subcat or None,
+                )
             elif q.required:
                 r.missing.append(Missing(q, "not answerable from your CV or profile"))
     else:

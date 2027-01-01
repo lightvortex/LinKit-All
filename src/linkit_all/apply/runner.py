@@ -1088,6 +1088,7 @@ class Applier:
             r = await step(
                 page, self.provider, ctx, self.bank, cv, summary, brief, out_dir,
                 dry_run=not live, knockout_ok=knockout_ok,
+                categories=apply_cfg.answer_categories,
             )  # fmt: skip
             shots.append(str(out_dir / f"page_{n}.png"))
             await _shot(page, path=shots[-1], full_page=True)
@@ -1307,6 +1308,7 @@ class Applier:
             r = await step(
                 page, self.provider, ctx, self.bank, cv_text(profile), profile_summary(ctx),
                 brief, out_dir, dry_run=False, password=account.password,
+                categories=self.cfg.apply.answer_categories,
             )  # fmt: skip
             if r.missing:
                 return park(
@@ -1550,6 +1552,7 @@ class Applier:
             profile_summary(ctx),
             job_brief,
             out_dir,
+            categories=self.cfg.apply.answer_categories,
         )
         shot = str(out_dir / "form.png")
         if r.missing:
